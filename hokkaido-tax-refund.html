@@ -44,14 +44,19 @@ button:active{transform:scale(.96);filter:brightness(1.05)}
 .status{font-size:13px;min-height:20px;color:#059669;font-weight:700}
 textarea{min-height:110px;font-size:12px;font-weight:400}
 [hidden]{display:none!important}
-@media(max-width:400px){.grid{grid-template-columns:1fr}.big{font-size:28px}}</style></head><body><main><header><a href="index.html" class="back">‹ 返回首頁</a><div class="badge">Hokkaido Tax Refund</div><h1>北海道退稅試算器</h1><p class="sub" style="margin-top:8px">即時試算 · 歷史紀錄可編輯 · 整趟累計 · 資料儲存於 Google Sheet</p></header><nav class="tabs" role="tablist"><button type="button" role="tab" data-tabbtn="overview" class="active">📊 總覽</button><button type="button" role="tab" data-tabbtn="calc">🧮 試算</button><button type="button" role="tab" data-tabbtn="rates">📋 費率</button></nav><section class="panel" data-tab="overview"><h2>整趟購物累計</h2><div class="grid"><div class="total"><div class="muted">購物總額</div><div class="big" id="totalSpent">¥0</div></div><div class="total"><div class="muted">預估實拿退款</div><div class="big" id="totalNet">¥0</div></div></div><p class="notice warn" id="pendingWarn"></p><div class="row"><span>原始消費稅合計</span><span id="totalTax">¥0</span></div><div class="row"><span>店家費合計</span><span id="totalMerchant">¥0</span></div><div class="row"><span>現金領款費合計</span><span id="totalCash">¥0</span></div><div class="row"><span>取整調整合計</span><span id="totalRound">¥0</span></div><div class="row"><span>退稅後實際支出合計</span><span id="totalAfter">¥0</span></div><div class="row"><span>購物筆數</span><span id="count">0</span></div><div id="records"></div></section><section class="panel" data-tab="overview"><h2>雲端同步（Google Sheet）</h2><p class="sub">所有購物紀錄都儲存在 Google Sheet（多人共用同一份）。此裝置只記住下方連線設定，不會寫進原始碼；未同步完成前請勿關閉頁面。</p><div class="field"><label for="syncUrl">Apps Script 網址（/exec）</label><input id="syncUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div><div class="grid"><div class="field"><label for="syncKey">密碼</label><input id="syncKey" type="password" autocomplete="off"></div><div class="field"><label for="syncAuthor">顯示名稱（記錄者）</label><input id="syncAuthor" type="text" maxlength="20" autocomplete="off"></div></div><div class="btns"><button class="primary" id="syncSave">儲存並同步</button><button id="syncNow">立即同步</button><button id="syncClear" class="danger">清除設定</button></div><p class="status" id="syncStatus" role="status"></p></section><section class="panel" data-tab="calc" hidden><h2>新增／修改購物</h2><div class="field"><label for="brand">品牌</label><select id="brand"></select></div><div class="grid"><div class="field"><label for="amount">含稅購物金額 ¥</label><input id="amount" type="number" min="0" step="1" value="11000" inputmode="decimal"></div><div class="field"><label for="tax">消費稅率</label><select id="tax"><option value="10">10%</option><option value="8">8%</option></select></div><div class="field"><label for="basis">店家費用計算基準</label><select id="basis"><option value="refund">原始消費稅額</option><option value="pretax">未稅購物金額</option><option value="gross">含稅購物金額</option><option value="fixed">固定金額 ¥／筆</option></select></div><div class="field"><label for="fee" id="feeLabel">店家／平台費率 %</label><input id="fee" type="number" min="0" step="0.01" inputmode="decimal" placeholder="待確認（留空）"></div><div class="field"><label for="rateStatus">費率確認狀態</label><select id="rateStatus"><option value="confirmed">已確認（依收據／官方）</option><option value="reference">參考值（待官方核實）</option><option value="unknown">待確認</option></select></div><div class="field"><label for="cashFee">現金領款服務費 %</label><input id="cashFee" type="number" min="0" max="100" step="0.1" value="10"></div><div class="field"><label for="minutes">額外辦理時間（分鐘）</label><input id="minutes" type="number" min="0" step="1" value="10"></div></div><div class="field"><label><input type="checkbox" id="cash" checked> 計算 Cash Japan 現金領款費（資格待官方確認）</label></div><div class="field"><label><input type="checkbox" id="round"> 模擬現金向下調整至 ¥50 單位（規則待確認）</label></div><div class="total"><div class="muted" id="netLabel">本筆預估實拿</div><div class="big" id="net">¥0</div><div class="row"><span>原始消費稅</span><span id="taxValue">—</span></div><div class="row"><span>店家／平台費</span><span id="merchantValue">—</span></div><div class="row"><span>現金領款費</span><span id="cashValue">—</span></div><div class="row"><span>取整調整</span><span id="roundValue">—</span></div><div class="row"><span>每分鐘退款效益</span><span id="minuteValue">—</span></div></div><p class="notice" id="brandInfo"></p><p class="notice" id="uncertainty"></p><div class="btns"><button class="primary" id="add">加入購物清單</button><button id="cancel" style="display:none">取消修改</button></div><p class="status" id="status" role="status"></p></section><section class="panel" data-tab="rates" hidden><h2>各家費率與確認狀態</h2><p class="sub">以下皆為研究整理值，<b>尚無任何項目取得官方逐店核實</b>。退款平台未逐店核實，不列入。請依收據修正並將狀態改為「已確認」。</p><div id="feeDirectory"></div></section><p class="notice">本工具僅估算費率，不判定免稅資格、商品是否符合規定、平台合作、海關確認或實際退款。2026-11-01 新制的門檻、期限與流程請以國稅廳／海關公告為準。請勿輸入護照、信用卡等敏感資料。</p></main><script>
+@media(max-width:400px){.grid{grid-template-columns:1fr}.big{font-size:28px}}</style></head><body><main><header><a href="index.html" class="back">‹ 返回首頁</a><div class="badge">Hokkaido Tax Refund</div><h1>北海道退稅試算器</h1><p class="sub" style="margin-top:8px">即時試算 · 歷史紀錄可編輯 · 整趟累計 · 資料儲存於 Google Sheet</p></header><nav class="tabs" role="tablist"><button type="button" role="tab" data-tabbtn="overview" class="active">📊 總覽</button><button type="button" role="tab" data-tabbtn="calc">🧮 試算</button><button type="button" role="tab" data-tabbtn="rates">📋 費率</button></nav><section class="panel" data-tab="overview"><h2>整趟購物累計</h2><div class="grid"><div class="total"><div class="muted">購物總額</div><div class="big" id="totalSpent">¥0</div></div><div class="total"><div class="muted">預估實拿退款</div><div class="big" id="totalNet">¥0</div></div></div><p class="notice warn" id="pendingWarn"></p><div class="row"><span>原始消費稅合計</span><span id="totalTax">¥0</span></div><div class="row"><span>店家費合計</span><span id="totalMerchant">¥0</span></div><div class="row"><span>現金領款費合計</span><span id="totalCash">¥0</span></div><div class="row"><span>取整調整合計</span><span id="totalRound">¥0</span></div><div class="row"><span>退稅後實際支出合計</span><span id="totalAfter">¥0</span></div><div class="row"><span>購物筆數</span><span id="count">0</span></div><div id="records"></div></section><section class="panel" data-tab="overview"><h2>雲端同步（Google Sheet）</h2><p class="sub">所有購物紀錄都儲存在 Google Sheet（多人共用同一份）。此裝置只記住下方連線設定，不會寫進原始碼；未同步完成前請勿關閉頁面。</p><div class="field"><label for="syncUrl">Apps Script 網址（/exec）</label><input id="syncUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div><div class="grid"><div class="field"><label for="syncKey">密碼</label><input id="syncKey" type="password" autocomplete="off"></div><div class="field"><label for="syncAuthor">顯示名稱（記錄者）</label><input id="syncAuthor" type="text" maxlength="20" autocomplete="off"></div></div><div class="btns"><button class="primary" id="syncSave">儲存並同步</button><button id="syncNow">立即同步</button><button id="syncClear" class="danger">清除設定</button></div><p class="status" id="syncStatus" role="status"></p></section><section class="panel" data-tab="calc" hidden><h2>新增／修改購物</h2><div class="field"><label for="brand">品牌</label><select id="brand"></select></div><div class="grid"><div class="field"><label for="amount">含稅購物金額 ¥</label><input id="amount" type="number" min="0" step="1" value="11000" inputmode="decimal"></div><div class="field"><label for="tax">消費稅率</label><select id="tax"><option value="10">10%</option><option value="8">8%</option></select></div><div class="field"><label for="basis">店家費用計算基準</label><select id="basis"><option value="refund">原始消費稅額</option><option value="pretax">未稅購物金額</option><option value="gross">含稅購物金額</option><option value="fixed">固定金額 ¥／筆</option></select></div><div class="field"><label for="fee" id="feeLabel">店家／平台費率 %</label><input id="fee" type="number" min="0" step="0.01" inputmode="decimal" placeholder="待確認（留空）"></div><div class="field"><label for="rateStatus">費率確認狀態</label><select id="rateStatus"><option value="confirmed">已確認（依收據／官方）</option><option value="reference">參考值（待官方核實）</option><option value="unknown">待確認</option></select></div><div class="field"><label for="cashFee">現金領款服務費 %</label><input id="cashFee" type="number" min="0" max="100" step="0.1" value="10"></div><div class="field"><label for="minutes">額外辦理時間（分鐘）</label><input id="minutes" type="number" min="0" step="1" value="10"></div></div><div class="field"><label><input type="checkbox" id="cash" checked> 計算 Cash Japan 現金領款費（資格待官方確認）</label></div><div class="field"><label><input type="checkbox" id="round"> 模擬現金四捨五入至 ¥50 單位（依 Cash Japan 條款）</label></div><div class="total"><div class="muted" id="netLabel">本筆預估實拿</div><div class="big" id="net">¥0</div><div class="row"><span>原始消費稅</span><span id="taxValue">—</span></div><div class="row"><span>店家／平台費</span><span id="merchantValue">—</span></div><div class="row"><span>現金領款費</span><span id="cashValue">—</span></div><div class="row"><span>取整調整</span><span id="roundValue">—</span></div><div class="row"><span>每分鐘退款效益</span><span id="minuteValue">—</span></div></div><p class="notice" id="brandInfo"></p><p class="notice" id="uncertainty"></p><p class="notice warn" id="limitWarn"></p><div class="btns"><button class="primary" id="add">加入購物清單</button><button id="cancel" style="display:none">取消修改</button></div><p class="status" id="status" role="status"></p></section><section class="panel" data-tab="rates" hidden><h2>各家費率與確認狀態</h2><p class="sub">研究整理值，查證日 2026-12-25；僅唐吉訶德（PPIH 公告）與大丸（官方頁）有官方來源但仍未逐店核實，其餘為網友／媒體整理。請依收據修正並將狀態改為「已確認」。</p><div id="feeDirectory"></div></section><p class="notice">本工具僅估算費率，不判定免稅資格、商品是否符合規定、平台合作、海關確認或實際退款。須於購入日起 90 日內出境並經海關確認；稅率 10%／8% 之區分，官方未說明。2026-11-01 新制的門檻、期限與流程請以國稅廳／海關公告為準。請勿輸入護照、信用卡等敏感資料。</p></main><script>
 (function(){'use strict';
+/* 版本註解 2026-12-25（查證日同）：
+   改動：取整改為 Cash Japan 條款的四捨五入至最近 ¥50（01–24 捨為 00、25–49 進 50、51–74 捨 50、75–99 進 100）。
+   原公式：net=Math.floor(raw/step)*step（step 為 50 或 1；勾選時向下取整至 ¥50）
+   改後：net=$('round').checked?Math.round(raw/50)*50:Math.floor(raw)
+   取整調整可能為負（進位），顯示改用 signedYen。另新增免稅門檻／機台上限提醒（limitWarn），並更新 catalog 備註與新增品牌（皆為 reference，非官方逐店核實）。 */
 const $=id=>document.getElementById(id);
 /* [品牌, 費率(null=未知), 基準, 狀態(reference|unknown), 備註] */
 const catalog=[
  ['UNIQLO',10,'refund','reference','退款額 10%（依原始可退稅額計）'],
  ['GU',10,'refund','reference','約退款額 10%；不可與 UNIQLO 視為同一核定費率'],
- ['唐吉訶德',0,'pretax','reference','無費參考，未稅價'],
+ ['唐吉訶德',0,'pretax','reference','無費參考，未稅價；PPIH 官方公告（2026-10-05）0%；機場領現金另收退款業者費用'],
  ['BicCamera',0,'pretax','reference','無費參考'],
  ['札幌藥妝',0,'pretax','reference','實質 0%：先前稱收 1% 再折抵 1%，折抵條件待確認'],
  ['鶴羽藥妝',0,'pretax','reference','無費參考'],
@@ -60,17 +65,24 @@ const catalog=[
  ['無印良品',1.3,'pretax','reference','未稅價（參考）'],
  ['寶可夢中心',1.5,'pretax','reference','未稅價（參考）'],
  ['阿卡將本舖',1.1,'gross','reference','含稅價（參考）'],
- ['3COINS',320,'fixed','reference','約 ¥320／筆固定費；門市與交易條件待確認'],
- ['大丸／松坂屋',2.3,'pretax','reference','最高約 2.3%（未稅價）；札幌分店待核實'],
+ ['3COINS',320,'fixed','reference','固定約 ¥320／筆（JPrefund，網友實測 ¥300–332，多源一致）；舊筆記「0%/0.5%」不採用（0.5% 實為 Animate 提領費）。查證 2026-12-25'],
+ ['大丸／松坂屋',2.3,'pretax','reference','最高約 2.3%（未稅價）；札幌分店待核實；官方：最高 2.3%（可能級距式），2026-11-01 起'],
  ['AEON',1.5,'pretax','reference','適用門市與計費基準待確認'],
  ['伊藤洋華堂',1.65,'pretax','reference','未稅價（先前對話參考）'],
- ['札幌三越／丸井今井',null,'pretax','unknown','未知'],
+ ['Animate／Ocean',1.55,'pretax','reference','網友整理（非官方）；另有提領費至少 ¥180 或未稅價 0.5%，計算器未含。查證 2026-12-25'],
+ ['高島屋',2.3,'pretax','reference','業者公告，2026-11-01 起；¥100 萬以上 2.1%。查證 2026-12-25，未逐店核實'],
+ ['友都八喜',2.3,'pretax','reference','網友整理（非官方）；市區領現金另收 5%，最低 ¥150、最高 ¥500，計算器未含。查證 2026-12-25'],
+ ['EDION',210,'fixed','reference','網友整理（非官方），固定 ¥210／筆。查證 2026-12-25'],
+ ['多慶屋',0,'pretax','reference','業者公告，自行吸收費用；未逐店核實。查證 2026-12-25'],
+ ['松屋銀座',2.15,'pretax','reference','網友整理（非官方）。查證 2026-12-25'],
+ ['FANCL',3.5,'gross','reference','網友整理（非官方），含稅價。查證 2026-12-25'],
+ ['札幌三越／丸井今井',null,'pretax','unknown','札幌兩店查不到；東京三越伊勢丹兩來源矛盾（2.3% 對 1.55%），不採用'],
  ['Loft',null,'pretax','unknown','未知'],
- ['DAISO',null,'pretax','unknown','未知；部分門市是否提供退稅待確認'],
- ['Seria',null,'pretax','unknown','未知；部分門市是否提供退稅待確認'],
- ['Can Do',null,'pretax','unknown','未知；部分門市是否提供退稅待確認'],
+ ['DAISO',null,'pretax','unknown','未知；部分門市是否提供退稅待確認；2026-12-25 仍查不到'],
+ ['Seria',null,'pretax','unknown','未知；部分門市是否提供退稅待確認；2026-12-25 仍查不到'],
+ ['Can Do',null,'pretax','unknown','未知；部分門市是否提供退稅待確認；2026-12-25 仍查不到'],
  ['PARCO',null,'pretax','unknown','未知；依門市／櫃位'],
- ['ARIO',null,'pretax','unknown','未知；依門市／櫃位'],
+ ['ARIO',null,'pretax','unknown','未知；依門市／櫃位；2026-12-25 仍查不到'],
  ['其他',null,'pretax','unknown','是否免稅與費用依門市']
 ];
 const ALIAS={'大丸札幌':'大丸／松坂屋','PARCO／ARIO':'PARCO'};
@@ -78,6 +90,8 @@ const brands=Object.fromEntries(catalog.map(([name,fee,basis,status,note])=>[nam
 const STATUS_TEXT={confirmed:'已確認',reference:'參考',unknown:'待確認'};
 let records=[],editing=null,dirty=false,version=0;
 const yen=n=>'¥'+Math.round(Number(n)||0).toLocaleString('en-US');
+/* 調整額：正值為扣減（− ¥25），負值為進位加回（+ ¥25） */
+const signedYen=n=>{const v=Math.round(Number(n)||0);return v>0?'− '+yen(v):v<0?'+ '+yen(-v):yen(0)};
 const num=id=>Math.max(0,Number($(id).value)||0);
 const feeVal=()=>{const v=$('fee').value.trim();return v===''||!Number.isFinite(Number(v))?null:Math.max(0,Number(v))};
 function brandOf(name){return brands[ALIAS[name]||name]||brands['其他']}
@@ -106,7 +120,7 @@ function calc(){
  let rateStatus=$('rateStatus').value;if(fee===null)rateStatus='unknown';
  const baseAmt=basis==='gross'?amount:basis==='pretax'?pretax:tax;
  const merchant=fee===null?0:Math.min(tax,Math.max(0,basis==='fixed'?fee:baseAmt*fee/100));
- const after=Math.max(0,tax-merchant),cash=$('cash').checked?after*num('cashFee')/100:0,raw=Math.max(0,after-cash),step=$('round').checked?50:1,net=Math.floor(raw/step)*step;
+ const after=Math.max(0,tax-merchant),cash=$('cash').checked?after*num('cashFee')/100:0,raw=Math.max(0,after-cash),net=$('round').checked?Math.round(raw/50)*50:Math.floor(raw);
  const old=editing!==null?records.find(x=>x.id===editing):null;
  return {id:old?old.id:(Date.now()+'-'+Math.random().toString(36).slice(2,8)),brand:$('brand').value,amount,taxRate:num('tax'),fee,basis,rateStatus,platformName:'unknown',cashEnabled:$('cash').checked,cashFee:num('cashFee'),round:$('round').checked,minutes:num('minutes'),tax,merchant,cash,net,createdAt:old?old.createdAt:new Date().toISOString(),author:(old&&old.author)||syncCfg().author,updatedAt:new Date().toISOString(),deleted:false};
 }
@@ -115,10 +129,14 @@ function renderCalc(){
  $('feeLabel').textContent=r.basis==='fixed'?'店家固定費 ¥／筆':'店家／平台費率 %';
  $('net').textContent=yen(r.net);$('netLabel').textContent=pending?'預估實拿（未扣店家費，費率待確認）':'本筆預估實拿';
  $('taxValue').textContent=yen(r.tax);$('merchantValue').textContent=pending?'待確認':'− '+yen(r.merchant);$('cashValue').textContent='− '+yen(r.cash);
- $('roundValue').textContent='− '+yen(r.tax-r.merchant-r.cash-r.net);$('minuteValue').textContent=r.minutes?yen(r.net/r.minutes)+'/分鐘':'未設定';
+ $('roundValue').textContent=signedYen(r.tax-r.merchant-r.cash-r.net);$('minuteValue').textContent=r.minutes?yen(r.net/r.minutes)+'/分鐘':'未設定';
  $('brandInfo').textContent='品牌預設：'+(b.fee===null?'未知':b.basis==='fixed'?yen(b.fee)+'/筆':b.fee+'%')+'（'+STATUS_TEXT[b.status]+'）｜'+b.note;
  $('uncertainty').textContent=pending?'⚠️ 費率待確認：未知不等於 0%，目前實拿未扣店家費，實際金額會更低。':r.rateStatus==='reference'?'參考值：尚未官方核實，請依收據確認。':'費率已確認；店家費與現金領款費分別計算。';
  $('uncertainty').className='notice'+(pending?' warn':'');
+ const lim=[];
+ if(r.amount>0&&r.amount/(1+r.taxRate/100)<5000)lim.push('⚠️ 未稅金額不足 ¥5,000：同店同日稅抜 ¥5,000 以上才可免稅。');
+ if(r.cashEnabled&&r.net>100000)lim.push('⚠️ 現金領款本筆實拿逾 ¥100,000：機台每筆上限 ¥100,000，超過須至有人櫃檯；日本國籍者 ¥10 萬以上不可領現金。');
+ $('limitWarn').textContent=lim.join(' ');
 }
 function applyBrand(){const b=brandOf($('brand').value);$('fee').value=b.fee===null?'':b.fee;$('basis').value=b.basis;$('rateStatus').value=b.status;renderCalc()}
 
@@ -145,7 +163,7 @@ function render(){
   c.append(e,x);el.append(top,d,c);box.append(el)});
  if(!n){const p=document.createElement('p');p.className='sub';p.textContent='尚無購物紀錄，請先加入一筆。';box.append(p)}
  $('totalSpent').textContent=yen(spent);$('totalNet').textContent=yen(net);$('totalTax').textContent=yen(tax);$('totalMerchant').textContent=yen(merchant);$('totalCash').textContent=yen(cash);
- $('totalRound').textContent=yen(tax-merchant-cash-net);$('totalAfter').textContent=yen(spent-net);$('count').textContent=String(n);
+ $('totalRound').textContent=signedYen(tax-merchant-cash-net);$('totalAfter').textContent=yen(spent-net);$('count').textContent=String(n);
  $('pendingWarn').textContent=pend?'⚠️ 其中 '+pend+' 筆店家費率待確認，實拿為未扣店家費的上限。':'';
 }
 function editRecord(id){
