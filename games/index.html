@@ -51,6 +51,11 @@
     <canvas class="px icon" data-icon="catching"></canvas>
     <span class="title"><ruby>接<rt>ㄐㄧㄝ</rt></ruby><ruby>球<rt>ㄑㄧㄡˊ</rt></ruby><ruby>杯<rt>ㄅㄟ</rt></ruby><ruby>子<rt>˙ㄗ</rt></ruby></span>
   </a>
+  <!-- 換裝遊戲 -->
+  <a class="card" href="crossDressing/index.html">
+    <canvas class="px icon" data-icon="crossDressing"></canvas>
+    <span class="title"><ruby>換<rt>ㄏㄨㄢˋ</rt></ruby><ruby>裝<rt>ㄓㄨㄤ</rt></ruby><ruby>遊<rt>ㄧㄡˊ</rt></ruby><ruby>戲<rt>ㄒㄧˋ</rt></ruby></span>
+  </a>
   <!-- ★ 新增遊戲：複製上面整個 <a class="card"> 區塊貼在這裡，改 href、標題；圖示在下方 ICONS 加一個函式，再把 data-icon 指到它 -->
 </div>
 <script src="shared/pixel.js"></script>
@@ -70,6 +75,18 @@
       G.rect(cup, 3, 3, 1, 6, 'W');
       G.blit(g, cup, 13, 10);
       G.blit(g, G.rows(['..KKK..', '.KRRRK.', 'KRWRRRK', 'KRRRRRK', 'KRRRRRK', '.KRRRK.', '..KKK..']), 18, 15);
+      return g;
+    },
+    crossDressing: function () {
+      var g = G.panel(44, 26, 'S', 0, false);
+      G.rect(g, 1, 20, 42, 5, 'E');
+      G.rect(g, 1, 1, 7, 19, 'R'); G.rect(g, 36, 1, 7, 19, 'R');          // 簾幕
+      G.rect(g, 4, 1, 1, 19, 'P'); G.rect(g, 39, 1, 1, 19, 'P');
+      G.blit(g, G.rows([
+        '...KKKKKK...', '..KSSSSSSK..', '..KSKSSKSK..', '..KSSSSSSK..', '.KKYYYYYYKK.',
+        'KYYYYYYYYYYK', 'KYYYYYYYYYYK', 'KSKYYYYYYKSK', '.K.BBBBBB.K.', '...BBBBBB...',
+        '...BBKKBB...', '...KK..KK...'
+      ]), 16, 7);
       return g;
     },
     fishing: function () {

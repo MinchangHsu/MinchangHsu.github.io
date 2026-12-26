@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>換裝遊戲</title>
+<style>
+  :root { --s: 4px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    height: 100dvh; position: relative; background: var(--pal-A, #cdeff2);
+    font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    color: var(--pal-K, #1d2b3a);
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    touch-action: manipulation; overscroll-behavior: none;
+  }
+  .px { display: block; image-rendering: crisp-edges; image-rendering: pixelated;
+        width: calc(var(--w) * var(--s)); height: calc(var(--h) * var(--s)); }
+  #bg { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
+  .btn { display: block; background: none; border: 0; padding: 0; cursor: pointer; }
+  .btn:active { transform: translateY(calc(var(--s) * 1)); }
+  #app { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; gap: calc(var(--s) * 2); padding: calc(var(--s) * 2); }
+  #bar { display: flex; gap: calc(var(--s) * 2); align-items: center; }
+  #bar .sp { flex: 1; }
+  #bar h1 { margin: 0; font-size: 18px; }
+  #left { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 2); flex: none; }
+  #stagebox { border: var(--s) solid var(--pal-K, #1d2b3a); background: var(--pal-K, #1d2b3a); line-height: 0; }
+  #stage { margin: 0; }
+  #ctl { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 1.5); justify-content: center; }
+  .k {
+    font: inherit; font-size: 14px; font-weight: bold; color: var(--pal-K, #1d2b3a);
+    min-width: 40px; min-height: 36px; padding: 0 10px; cursor: pointer;
+    background: var(--pal-W, #f7fbfc); border: var(--s) solid var(--pal-K, #1d2b3a); border-radius: 0;
+    box-shadow: 0 var(--s) 0 var(--pal-K, #1d2b3a);
+  }
+  .k:active { transform: translateY(var(--s)); box-shadow: none; }
+  .k.on { background: var(--pal-Y, #f0d37a); }
+  .k:disabled { opacity: .45; cursor: default; }
+  #wardrobe {
+    flex: 1; min-height: 0; display: flex; flex-direction: column; gap: calc(var(--s) * 2);
+    padding: calc(var(--s) * 2); background: var(--pal-S, #f1deb0);
+    border: var(--s) solid var(--pal-K, #1d2b3a);
+  }
+  #tabs { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 1.5); }
+  #items { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
+  .row { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 1.5); }
+  .sw { width: 36px; height: 36px; min-width: 0; padding: 0; background: var(--c); }
+  .sw.on { outline: var(--s) solid var(--pal-R, #e2725b); outline-offset: calc(var(--s) * -2.5); }
+  .lbl { font-size: 13px; font-weight: bold; width: 100%; }
+  /* 橫式：左舞台、右衣櫃 */
+  @media (orientation: landscape) and (min-width: 600px) {
+    #app { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; }
+    #bar { grid-column: 1 / 3; }
+    #left { width: auto; max-width: 55vw; }
+    #wardrobe { min-height: 0; }
+  }
+</style>
+</head>
+<body>
+<canvas id="bg" class="px"></canvas>
+<div id="app">
+  <div id="bar">
+    <a id="home" class="btn" href="../index.html" aria-label="home"><canvas class="px"></canvas></a>
+    <h1>換裝遊戲</h1>
+    <span class="sp"></span>
+    <button id="mute" class="btn" aria-label="sound"><canvas class="px"></canvas></button>
+  </div>
+  <div id="left">
+    <div id="stagebox"><canvas id="stage" class="px"></canvas></div>
+    <div id="ctl">
+      <button class="k" id="tl" aria-label="左轉">◀</button>
+      <button class="k" id="tr" aria-label="右轉">▶</button>
+      <button class="k mo on" data-m="stand">站</button>
+      <button class="k mo" data-m="walk">走</button>
+      <button class="k mo" data-m="run">跑</button>
+      <button class="k tg" id="tgOutline">輪廓線</button>
+      <button class="k tg" id="tgSlow">慢動作</button>
+      <button class="k tg" id="tgAuto">自動旋轉</button>
+      <button class="k" id="rnd">隨機</button>
+    </div>
+  </div>
+  <div id="wardrobe">
+    <div id="tabs"></div>
+    <div id="items"></div>
+  </div>
+</div>
+
+<script src="../shared/pixel.js"></script>
+<script src="engine.js"></script>
+<script src="items.js"></script>
+<script>
+(function () {
+  var G = PX.G;
+  var $ = function (id) { return document.getElementById(id); };
+  var SW = 48, SH = 40;                       // 舞台邏輯格
+  var stage = $('stage'), muteBtn = $('mute');
+  var reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var MUTE_KEY = 'crossDressingMuted';
+  var muted = false, ctx = null, bgGrid = null;
+  try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) {}
+
+  var sel = {
+    skin: { id: 'skin', color: 0 }, eyes: { id: 'eyes', color: 0 }, hair: { id: 'hair_short', color: 0 },
+    top: { id: 'top_tee', color: 0 }, bottom: { id: 'bottom_shorts', color: 0 },
+    shoes: { id: 'shoes_sneaker', color: 0 }, acc: { id: null, color: 0 }
+  };
+  var st = { dir: 0, motion: 'stand', frame: 0, outline: false, slow: false, auto: false, tab: 0 };
+  var dirty = true, lastFrameAt = 0, lastTurnAt = 0;
+  var TABS = [['髮', ['hair']], ['臉', ['skin', 'eyes']], ['上衣', ['top']], ['下身', ['bottom']], ['鞋', ['shoes']], ['配件', ['acc']]];
+  var NO_NONE = { skin: 1, eyes: 1 };
+
+  // ---- 音效（沿用 catching 的 Web Audio 寫法，首次觸碰才建立）----
+  function ensureAudio() {
+    if (!ctx) { try { var A = window.AudioContext || window.webkitAudioContext; if (A) ctx = new A(); } catch (e) {} }
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+  }
+  function tone(freq, t0, dur, type, vol) {
+    if (!ctx || muted) return;
+    var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + t0;
+    o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol || 0.05, t); g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function blip() { tone(660, 0, 0.06, 'square', 0.05); tone(880, 0.05, 0.07, 'square', 0.05); }
+  function tick() { tone(440, 0, 0.04, 'square', 0.04); }
+
+  // ---- 背景（舞台）：簾幕、鏡子、木地板、小台 ----
+  function buildBg() {
+    var g = G.make(SW, SH), x, y;
+    G.rect(g, 0, 0, SW, SH, 'S');                                  // 牆
+    for (x = 0; x < SW; x += 4) G.rect(g, x, 0, 1, 30, 'E');       // 牆紙直紋
+    G.rect(g, 0, 0, SW, 2, 'T');                                   // 簾桿
+    // 鏡子：木框、淺藍鏡面、斜向反光
+    G.rect(g, 10, 3, 28, 28, 'T'); G.rect(g, 11, 4, 26, 26, 'K'); G.rect(g, 12, 5, 24, 24, 'A');
+    for (y = 0; y < 8; y++) { G.set(g, 15 + y, 7 + y, 'W'); G.set(g, 16 + y, 7 + y, 'W'); G.set(g, 26 + y, 14 + y, 'W'); }
+    // 木地板：深淺木紋
+    G.rect(g, 0, 30, SW, 10, 'E');
+    for (y = 30; y < SH; y += 3) G.rect(g, 0, y, SW, 1, 'T');
+    for (y = 31; y < SH; y += 3) for (x = (y % 2) * 4; x < SW; x += 9) G.set(g, x, y, 'T');
+    // 簾幕：左右各一，褶痕＋下襬＋綁帶
+    [[0, 8], [40, 8]].forEach(function (c) {
+      G.rect(g, c[0], 0, c[1], 30, 'R');
+      for (x = c[0] + 1; x < c[0] + c[1]; x += 3) G.rect(g, x, 2, 1, 28, 'P');
+      G.rect(g, c[0], 0, c[1], 2, 'K');
+      G.rect(g, c[0], 29, c[1], 1, 'K');
+      G.rect(g, c[0] + (c[0] ? 0 : 5), 16, 3, 2, 'Y');
+    });
+    G.rect(g, 8, 2, 1, 28, 'K'); G.rect(g, 39, 2, 1, 28, 'K');
+    // 小台
+    G.rect(g, 13, 31, 22, 3, 'M'); G.rect(g, 13, 31, 22, 1, 'W'); G.rect(g, 13, 34, 22, 1, 'K');
+    G.rect(g, 12, 32, 1, 2, 'K'); G.rect(g, 35, 32, 1, 2, 'K');
+    G.rect(g, 14, 35, 20, 1, 'T');
+    return g;
+  }
+  function render() {
+    var g = G.make(SW, SH);
+    G.blit(g, bgGrid, 0, 0);
+    var d = CD.compose(sel, CD_ITEMS, st.dir, st.motion, st.frame, st.outline);
+    // 腳底對齊台面 y=31；加輪廓時外擴 1 格，位置補回
+    G.blit(g, d, st.outline ? 14 : 15, st.outline ? 6 : 7);
+    G.paint(stage, g);
+    stage.style.setProperty('--s', ST + 'px');
+    dirty = false;
+  }
+
+  // ---- 版面 ----
+  var ST = 4, S = 4;
+  function layout() {
+    S = Math.min(5, PX.pickScale(2, 150, 150));
+    var w = window.innerWidth, h = window.innerHeight;
+    var land = w >= 600 && w > h;
+    var fitW = Math.floor((land ? w * 0.5 : w - 4 * S - 2 * S) / SW);
+    var fitH = Math.floor((land ? h - 170 : h * 0.34) / SH);
+    ST = Math.max(2, Math.min(8, fitW, fitH));
+    var Lw = Math.ceil(w / S), Lh = Math.ceil(h / S);
+    var g = G.make(Lw, Lh);
+    G.rect(g, 0, 0, Lw, Lh, 'A');
+    for (var x = 0; x < Lw; x += 6) G.rect(g, x, 0, 3, Lh, 'C');
+    G.paint($('bg'), g);
+    var bar = function (id, grid, fill) { G.paint($(id).querySelector('canvas'), G.button(grid, fill, 2, 2)); };
+    bar('home', G.iconHome(), 'Y'); drawMute();
+    dirty = true;
+  }
+  function drawMute() { G.paint(muteBtn.querySelector('canvas'), G.button(G.iconSpeaker(muted), muted ? 'M' : 'V', 2, 2)); }
+
+  // ---- 衣櫃 ----
+  function palSw(map) { return PX.PAL[(map && map[1]) || 'M']; }
+  function mkBtn(text, cls, fn) {
+    var b = document.createElement('button'); b.className = 'k ' + (cls || ''); b.textContent = text;
+    b.addEventListener('click', function () { ensureAudio(); fn(); });
+    return b;
+  }
+  function buildTabs() {
+    var el = $('tabs'); el.innerHTML = '';
+    TABS.forEach(function (t, i) {
+      el.appendChild(mkBtn(t[0], i === st.tab ? 'on' : '', function () { st.tab = i; tick(); buildTabs(); buildItems(); }));
+    });
+  }
+  function itemsOf(layer) { return CD_ITEMS.filter(function (i) { return i.layer === layer; }); }
+  function pick(layer, id, color) {
+    sel[layer] = { id: id, color: color || 0 };
+    dirty = true; blip(); buildItems();
+  }
+  function paletteRow(layer, it) {
+    var row = document.createElement('div'); row.className = 'row';
+    it.palettes.forEach(function (map, i) {
+      var b = document.createElement('button');
+      b.className = 'k sw' + (sel[layer].color === i ? ' on' : ''); b.style.setProperty('--c', palSw(map));
+      b.setAttribute('aria-label', '顏色 ' + (i + 1));
+      b.addEventListener('click', function () { ensureAudio(); pick(layer, it.id, i); });
+      row.appendChild(b);
+    });
+    return row;
+  }
+  function buildItems() {
+    var el = $('items'); el.innerHTML = '';
+    TABS[st.tab][1].forEach(function (layer) {
+      var sec = document.createElement('div'), row = document.createElement('div'), cur = sel[layer];
+      sec.className = 'row'; row.className = 'row';
+      if (layer === 'skin') {
+        var l1 = document.createElement('div'); l1.className = 'lbl'; l1.textContent = '膚色'; sec.appendChild(l1);
+      } else if (layer === 'eyes') {
+        var l2 = document.createElement('div'); l2.className = 'lbl'; l2.textContent = '眼睛'; sec.appendChild(l2);
+      }
+      if (layer !== 'skin') {
+        if (!NO_NONE[layer]) row.appendChild(mkBtn('無', cur.id === null ? 'on' : '', function () { pick(layer, null, 0); }));
+        itemsOf(layer).forEach(function (it) {
+          row.appendChild(mkBtn(it.name, cur.id === it.id ? 'on' : '', function () { pick(layer, it.id, cur.id === it.id ? cur.color : 0); }));
+        });
+        sec.appendChild(row);
+      }
+      el.appendChild(sec);
+      var curIt = cur.id && itemsOf(layer).filter(function (i) { return i.id === cur.id; })[0];
+      if (curIt && curIt.palettes.length > 1) el.appendChild(paletteRow(layer, curIt));
+    });
+  }
+
+  // ---- 控制 ----
+  function setMotion(m) {
+    if (reduce) m = 'stand';
+    st.motion = m; st.frame = 0; lastFrameAt = performance.now(); dirty = true;
+    Array.prototype.forEach.call(document.querySelectorAll('.mo'), function (b) { b.classList.toggle('on', b.getAttribute('data-m') === m); });
+  }
+  function turn(n) { st.dir = CD.turn(st.dir, n); dirty = true; tick(); }
+  function setToggle(id, key, v) { st[key] = v; $(id).classList.toggle('on', v); dirty = true; }
+  function randomize() {
+    sel = CD.randomOutfit(Math.random, CD_ITEMS);
+    dirty = true; blip(); buildItems();
+  }
+  $('tl').addEventListener('click', function () { ensureAudio(); turn(-1); });
+  $('tr').addEventListener('click', function () { ensureAudio(); turn(1); });
+  Array.prototype.forEach.call(document.querySelectorAll('.mo'), function (b) {
+    b.addEventListener('click', function () { ensureAudio(); tick(); setMotion(b.getAttribute('data-m')); });
+  });
+  $('tgOutline').addEventListener('click', function () { ensureAudio(); tick(); setToggle('tgOutline', 'outline', !st.outline); });
+  $('tgSlow').addEventListener('click', function () { ensureAudio(); tick(); setToggle('tgSlow', 'slow', !st.slow); });
+  $('tgAuto').addEventListener('click', function () { ensureAudio(); tick(); setToggle('tgAuto', 'auto', !st.auto); lastTurnAt = performance.now(); });
+  $('rnd').addEventListener('click', function () { ensureAudio(); randomize(); });
+  muteBtn.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); ensureAudio(); muted = !muted; drawMute();
+    try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (x) {}
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft') { turn(-1); e.preventDefault(); } else if (e.key === 'ArrowRight') { turn(1); e.preventDefault(); }
+  });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); });
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  if (reduce) {
+    ['walk', 'run'].forEach(function (m) { document.querySelector('.mo[data-m="' + m + '"]').disabled = true; });
+    $('tgAuto').disabled = true;
+  }
+
+  // ---- 動畫迴圈 ----
+  function loop(now) {
+    if (!reduce) {
+      var ms = CD.MOTIONS[st.motion].ms * (st.slow ? 3 : 1);
+      if (now - lastFrameAt >= ms) {
+        st.frame = (st.frame + 1) % CD.MOTIONS[st.motion].frames; lastFrameAt = now; dirty = true;
+      }
+      if (st.auto && now - lastTurnAt >= 600) { st.dir = CD.turn(st.dir, 1); lastTurnAt = now; dirty = true; }
+    }
+    if (dirty) render();
+    requestAnimationFrame(loop);
+  }
+
+  bgGrid = buildBg();
+  window.addEventListener('resize', layout);
+  layout(); buildTabs(); buildItems(); render();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
