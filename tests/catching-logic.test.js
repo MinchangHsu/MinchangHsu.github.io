@@ -78,7 +78,7 @@ assert.strictEqual(catchResult(5, 4, 6, 8), 'playing');
 // 精靈（Task 2）
 {
   const PX = new Function(fs.readFileSync(path.join(__dirname, '../games/shared/pixel.js'), 'utf8') + '\nreturn PX;')();
-  const S = new Function('PX', extract('sprites') + '\nreturn { buildBall, buildCup, buildCupBroken };')(PX);
+  const S = new Function('PX', extract('sprites') + '\nreturn { buildBall, buildCup, buildCupBroken, buildTarget };')(PX);
   const filled = (g) => g.p.reduce((a, r) => a + r.filter((c) => c !== '.').length, 0);
   assert.ok(filled(S.buildBall()) > 0, 'ball non-empty');
   [1, 5, 10, 20].forEach((n) => {
@@ -89,8 +89,9 @@ assert.strictEqual(catchResult(5, 4, 6, 8), 'playing');
     assert.strictEqual(c.back.w, c.front.w);
     assert.strictEqual(c.back.h, c.front.h);
   });
-  // 兩位數字牌必須放得進杯寬
-  assert.ok(S.buildCup(20).back.w >= 28, 'cup wide enough for plate');
+  // 目標數字改顯示在畫面最上方（#target），杯子本身不再帶數字牌，高度因此縮短
+  assert.ok(S.buildCup(5).back.h <= 50, 'cup has no plate area');
+  assert.ok(S.buildTarget(7).w > 0 && S.buildTarget(20).w > S.buildTarget(7).w, 'target plate grows with digits');
   [0, 1, 2].forEach((i) => assert.ok(filled(S.buildCupBroken(i)) > 0, 'broken frame ' + i));
 }
 

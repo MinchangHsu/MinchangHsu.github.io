@@ -23,7 +23,7 @@
   #cupb { z-index: 3; }
   #balls { z-index: 4; width: 100%; height: 100%; overflow: hidden; }
   #balls canvas { position: absolute; left: 0; top: 0; will-change: transform; }
-  #cupballs { z-index: 4; width: calc(40 * var(--s)); height: calc(70 * var(--s)); }
+  #cupballs { z-index: 4; width: calc(40 * var(--s)); height: calc(48 * var(--s)); }
   #cupballs canvas { position: absolute; }
   #cupf { z-index: 5; }
   #cupx { z-index: 5; }
@@ -33,6 +33,8 @@
   #bar .sp { flex: 1; }
   #fxl { position: absolute; inset: 0; z-index: 25; pointer-events: none; overflow: hidden; }
   #fxl canvas { position: absolute; left: 0; top: 0; }
+  #target { position: absolute; top: calc(var(--s) * 2); left: 50%; transform: translateX(-50%); z-index: 21; pointer-events: none; }
+  #count { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 28; pointer-events: none; }
   #result { position: absolute; left: 0; right: 0; top: 22%; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 3); }
   #stars { display: flex; gap: calc(var(--s) * 2); }
   #start {
@@ -59,6 +61,8 @@
   <span class="sp"></span>
   <button id="mute" class="btn" aria-label="sound"><canvas class="px"></canvas></button>
 </div>
+<canvas id="target" class="px"></canvas>
+<canvas id="count" class="px hidden"></canvas>
 <div id="fxl"></div>
 <div id="result" class="hidden">
   <div id="stars"></div>
@@ -118,11 +122,11 @@ function fxLevelFor(streak) { return Math.max(1, Math.min(5, streak)); }
 
 <script id="sprites">
 // ===== 接球杯子專用精靈（純資料／純函式，不碰 DOM；只用 pixel.js 的 16 色色票）=====
-//  杯子 40×70 格：上方 0~20 是黃色數字牌（k=2 放大字，兩位數 28 格寬），杯身 y=24~69，
-//  杯內可放球的矩形 inner = {x:4,y:26,w:32,h:42}；杯子透明：只畫玻璃邊（灰）、黑輪廓、白色反光。
+//  杯子 40×48 格：杯身 y=2~47，杯內可放球的矩形 inner = {x:4,y:4,w:32,h:42}；
+//  目標數字不在杯上，改畫在畫面最上方（buildTarget）；杯子透明：只畫玻璃邊（灰）、黑輪廓、白色反光。
 //  back 層（牌＋後壁＋杯底）在球後面，front 層（反光）在球前面。球 7×7（含黑輪廓），堆球間距 6 格。
-var CUP_W = 40, CUP_H = 70, CUP_BODY_Y = 24, BALL = 7, BALL_STEP = 6;
-var CUP_INNER = { x: 4, y: 26, w: 32, h: 42 };
+var CUP_W = 40, CUP_H = 48, CUP_BODY_Y = 2, BALL = 7, BALL_STEP = 6;
+var CUP_INNER = { x: 4, y: 4, w: 32, h: 42 };
 
 function buildBall() {
   return PX.G.rows([
@@ -140,34 +144,35 @@ function wallL(y) { return Math.floor((y - CUP_BODY_Y) / 16); }   // 杯壁微�
 
 function cupShell(w, ox) {
   var G = PX.G, g = G.make(w, CUP_H), y, x, l, r;
-  for (y = CUP_BODY_Y; y <= 68; y++) {
+  for (y = CUP_BODY_Y; y <= CUP_H - 2; y++) {
     l = ox + wallL(y); r = ox + CUP_W - 1 - wallL(y);
     G.set(g, l, y, 'K'); G.set(g, l + 1, y, 'M'); G.set(g, r, y, 'K'); G.set(g, r - 1, y, 'M');
   }
-  l = ox + wallL(68); r = ox + CUP_W - 1 - wallL(68);
-  for (x = l + 1; x < r; x++) G.set(g, x, 68, 'M');
-  l = ox + wallL(69); r = ox + CUP_W - 1 - wallL(69);
-  for (x = l; x <= r; x++) G.set(g, x, 69, 'K');
+  l = ox + wallL(CUP_H - 2); r = ox + CUP_W - 1 - wallL(CUP_H - 2);
+  for (x = l + 1; x < r; x++) G.set(g, x, CUP_H - 2, 'M');
+  l = ox + wallL(CUP_H - 1); r = ox + CUP_W - 1 - wallL(CUP_H - 1);
+  for (x = l; x <= r; x++) G.set(g, x, CUP_H - 1, 'K');
   return g;
 }
 
-// 回傳 {back, front, inner}；n 為杯上數字
-function buildCup(n) {
+// 回傳 {back, front, inner}（杯子透明、無數字）
+function buildCup() {
   var G = PX.G, back = cupShell(CUP_W, 0), front = G.make(CUP_W, CUP_H), y;
-  var plate = G.numberPlate(String(n), 2, 'Y', 'K', 2, 2);
-  G.blit(back, plate, Math.floor((CUP_W - plate.w) / 2), 0);
-  for (y = 28; y <= 52; y++) G.set(front, wallL(y) + 2, y, 'W');
-  for (y = 34; y <= 40; y++) G.set(front, CUP_W - 3 - wallL(y), y, 'W');
-  G.set(front, 4, 54, 'W'); G.set(front, 4, 56, 'W');
+  for (y = 6; y <= 30; y++) G.set(front, wallL(y) + 2, y, 'W');
+  for (y = 12; y <= 18; y++) G.set(front, CUP_W - 3 - wallL(y), y, 'W');
+  G.set(front, 4, 32, 'W'); G.set(front, 4, 34, 'W');
   return { back: back, front: front, inner: CUP_INNER };
 }
+
+// 畫面最上方的目標數字牌（要接的球數 N）：黃底黑字、字放大 3 倍
+function buildTarget(n) { return PX.G.numberPlate(String(n), 3, 'Y', 'K', 2, 3); }
 
 // 破杯三幀（44×70，杯子左移 2 格留裂開空間）：裂痕 → 分開 → 碎片
 function buildCupBroken(frameIdx) {
   var G = PX.G, W = CUP_W + 4, g = cupShell(W, 2), y, x;
   if (frameIdx === 0) {
     var zz = [0, 0, -1, -1, 0, 1, 1, 0, -1, -1, 0, 1];
-    for (y = CUP_BODY_Y; y <= 69; y++) G.set(g, 22 + zz[(y - CUP_BODY_Y) % 12], y, 'K');
+    for (y = CUP_BODY_Y; y <= CUP_H - 1; y++) G.set(g, 22 + zz[(y - CUP_BODY_Y) % 12], y, 'K');
     return g;
   }
   if (frameIdx === 1) {
@@ -180,7 +185,7 @@ function buildCupBroken(frameIdx) {
     return o;
   }
   var s = G.make(W, CUP_H);
-  [[6, 62, 5, 4, 'M'], [14, 64, 4, 3, 'W'], [21, 61, 6, 5, 'M'], [30, 64, 5, 3, 'W'], [37, 62, 4, 4, 'M'], [10, 58, 3, 3, 'W']]
+  [[6, 40, 5, 4, 'M'], [14, 42, 4, 3, 'W'], [21, 39, 6, 5, 'M'], [30, 42, 5, 3, 'W'], [37, 40, 4, 4, 'M'], [10, 36, 3, 3, 'W']]
     .forEach(function (a) { G.rect(s, a[0], a[1], a[2], a[3], a[4]); });
   G.outline(s, 'K');
   return s;
@@ -210,12 +215,12 @@ function iconNext() {
   var $ = function (id) { return document.getElementById(id); };
   var bgC = $('bg'), cupbC = $('cupb'), cupfC = $('cupf'), cupxC = $('cupx'), ballsEl = $('balls'), fxl = $('fxl'), cupballsEl = $('cupballs'),
       fieldEl = $('field'), startEl = $('start'), lvlRow = $('lvlrow'), resultEl = $('result'), starsEl = $('stars'),
-      againBtn = $('again'), muteBtn = $('mute');
+      againBtn = $('again'), countC = $('count'), muteBtn = $('mute');
   var S = 5, Lw = 0, Lh = 0, W = 0;
   var max = 10, muted = false, ctx = null;
   var fast = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var T = function (ms) { return fast ? ms * 0.4 : ms; };
-  var streak = 0, fxs = [], roundId = 0, round = null, phase = 'idle', startAt = 0, nextIdx = 0, caught = 0, fallen = 0, falling = [], settled = [];
+  var READ_MS = 3000, lastCount = 0, streak = 0, fxs = [], roundId = 0, round = null, phase = 'idle', startAt = 0, nextIdx = 0, caught = 0, fallen = 0, falling = [], settled = [];
   var cupX = 0.5, keys = { l: false, r: false }, lastNow = 0, shakeUntil = 0, endResult = '';
   var ballG = buildBall(), ballWin = null;
 
@@ -303,15 +308,16 @@ function iconNext() {
   }
   function later(fn, ms) { var id = roundId; setTimeout(function () { if (id === roundId) fn(); }, ms); }   // 換回合後舊計時器作廢
   function newRound() {
-    roundId++; clearBalls(); clearFx();
+    roundId++; clearBalls(); clearFx(); countC.classList.add('hidden');
     round = makeRound(max);
     caught = 0; fallen = 0; nextIdx = 0; endResult = ''; shakeUntil = 0;
-    var cup = buildCup(round.n);
+    var cup = buildCup();
+    G.paint($('target'), buildTarget(round.n));
     G.paint(cupbC, cup.back); G.paint(cupfC, cup.front);
     cupbC.classList.remove('hidden'); cupfC.classList.remove('hidden'); cupxC.classList.add('hidden');
     resultEl.classList.add('hidden'); starsEl.innerHTML = '';
     cupX = 0.5; placeCup(performance.now());
-    phase = 'play'; startAt = performance.now() + T(800);
+    phase = 'play'; startAt = performance.now() + READ_MS; lastCount = 0;
   }
   function settleBall(b) {
     ballsEl.removeChild(b.el);
@@ -374,6 +380,14 @@ function iconNext() {
         b.el.style.transform = 'translate(' + (b.x * W - BALL * S / 2) + 'px,' + y + 'px)';
       }
     }
+    if (phase === 'play') {                                   // 開場讀秒：3、2、1 後才開始掉球
+      var left = startAt - now, cn = left > 0 ? Math.ceil(left / 1000) : 0;
+      if (cn !== lastCount) {
+        lastCount = cn;
+        if (cn > 0) { G.paint(countC, G.textGrid(String(cn), 'K', 5)); countC.classList.remove('hidden'); tone(440, 0, 0.1, 'square', 0.05); }
+        else { countC.classList.add('hidden'); tone(880, 0, 0.15, 'square', 0.06); }
+      }
+    }
     stepFx(dt);
     placeCup(now);
     requestAnimationFrame(tick);
@@ -392,7 +406,7 @@ function iconNext() {
   window.addEventListener('blur', function () { keys.l = keys.r = false; });
   againBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); ensureAudio(); newRound(); });
   muteBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); ensureAudio(); muted = !muted; drawMute(); });
-  $('menu').addEventListener('pointerdown', function (e) { e.preventDefault(); phase = 'idle'; roundId++; streak = 0; clearFx(); resultEl.classList.add('hidden'); buildLevels(); startEl.classList.remove('hidden'); });
+  $('menu').addEventListener('pointerdown', function (e) { e.preventDefault(); phase = 'idle'; roundId++; streak = 0; countC.classList.add('hidden'); clearFx(); resultEl.classList.add('hidden'); buildLevels(); startEl.classList.remove('hidden'); });
 
   // ---- 開始畫面 ----
   function buildLevels() {
@@ -414,7 +428,7 @@ function iconNext() {
     });
   }
   function drawHero() {
-    var cup = buildCup(5), g = G.make(CUP_W, CUP_H);
+    var cup = buildCup(), g = G.make(CUP_W, CUP_H);
     G.blit(g, cup.back, 0, 0);
     [0, 1, 2].forEach(function (k) { var p = slotPos(k); G.blit(g, ballG, p.x, p.y); });
     G.blit(g, cup.front, 0, 0);
