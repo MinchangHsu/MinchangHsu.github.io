@@ -185,7 +185,7 @@ var PX = (function () {
     ]));
   };
   G.iconGamepad = function () {
-    var g = G.panel(24, 14, 'V', 2, true);
+    var g = G.panel(24, 12, 'V', 0, true);
     G.rect(g, 4, 6, 5, 1, 'W'); G.rect(g, 6, 4, 1, 5, 'W');   // 十字鍵
     G.rect(g, 15, 5, 2, 2, 'R'); G.rect(g, 18, 7, 2, 2, 'Y'); // 按鈕
     return g;
