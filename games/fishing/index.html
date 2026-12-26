@@ -28,7 +28,7 @@
   #front { z-index: 8; pointer-events: none; }
   #front canvas { position: absolute; left: 0; top: calc(var(--sky) * var(--s) * -1); }
   .btn { position: absolute; top: calc(var(--s) * 2); z-index: 20; display: block; background: none; border: 0; padding: 0; cursor: pointer; }
-  .btn:active { transform: translateY(calc(var(--s) * 2)); }
+  .btn:active { transform: translateY(var(--s)); }
   #home { left: calc(var(--s) * 2); }
   #menu { left: calc(var(--s) * 26); }
   #mute { right: calc(var(--s) * 2); }
@@ -65,7 +65,7 @@
   }
   #start .row { display: flex; gap: calc(var(--s) * 3); flex-wrap: wrap; justify-content: center; padding: 0 calc(var(--s) * 3); }
   .lvl { background: none; border: 0; padding: 0; cursor: pointer; }
-  .lvl:active { transform: translateY(calc(var(--s) * 2)); }
+  .lvl:active { transform: translateY(var(--s)); }
   .hidden { display: none !important; }
   @media (prefers-reduced-motion: reduce) { .fish.shake .inner { animation-duration: .2s; } .bump { animation: none; } }
 </style>
@@ -608,7 +608,7 @@ function buildHeart(full) {
 function buildLives(n, max) {
   var G = PX.G, h = buildHeart(true), e = buildHeart(false), inner = G.make(max * h.w + (max - 1) * 2, h.h), i;
   for (i = 0; i < max; i++) G.blit(inner, i < n ? h : e, i * (h.w + 2), 0);
-  return G.button(inner, 'W', 2, 1, 2);
+  return G.button(inner, 'W', 2, 1, 1);
 }
 
 // ---- 遊戲結束：數量面板（小魚 + 大數字）、重玩圖示（圓形箭頭）----
@@ -616,7 +616,7 @@ function buildOverPanel(count) {
   var G = PX.G, s = count > 999 ? '999+' : String(count), icon = G.iconFish(), t = G.textGrid(s, 'K', 4);
   var inner = G.make(icon.w * 2 + 6 + t.w, Math.max(icon.h * 2, t.h)), big = scaleNN(icon, icon.w * 2, icon.h * 2);
   G.blit(inner, big, 0, Math.floor((inner.h - big.h) / 2)); G.blit(inner, t, big.w + 6, Math.floor((inner.h - t.h) / 2));
-  return G.button(inner, 'W', 6, 5, 3);
+  return G.button(inner, 'W', 6, 5, 1);
 }
 function buildReplayIcon() {                      // 圓形箭頭 17×17：圓環留一個缺口，缺口端畫箭頭
   var G = PX.G, g = G.make(17, 17), x, y, cx = 8, cy = 8;
@@ -703,17 +703,17 @@ function buildRodPieces(Lw) {
 
   // ---- HUD ----
   function drawIcons() {
-    G.paint(document.querySelector('#home canvas'), G.button(G.iconHome(), 'Y', 2, 2));
-    G.paint(document.querySelector('#menu canvas'), G.button(G.iconLevel(), 'G', 2, 2));
+    G.paint(document.querySelector('#home canvas'), G.button(G.iconHome(), 'Y', 2, 2, 1));
+    G.paint(document.querySelector('#menu canvas'), G.button(G.iconLevel(), 'G', 2, 2, 1));
     drawMute();
   }
-  function drawMute() { G.paint(document.querySelector('#mute canvas'), G.button(G.iconSpeaker(muted), muted ? 'M' : 'V', 2, 2)); }
+  function drawMute() { G.paint(document.querySelector('#mute canvas'), G.button(G.iconSpeaker(muted), muted ? 'M' : 'V', 2, 2, 1)); }
   function drawRod() {
     var plate = G.numberPlate(String(round.rod), 2, 'W', 'K', 3, 3), icon = G.rodSprite(16, 16, 8);
     var inner = G.make(icon.w + 3 + plate.w, Math.max(icon.h, plate.h));
     G.blit(inner, icon, 0, Math.floor((inner.h - icon.h) / 2));
     G.blit(inner, plate, icon.w + 3, Math.floor((inner.h - plate.h) / 2));
-    var panel = G.button(inner, 'O', 3, 2);
+    var panel = G.button(inner, 'O', 3, 2, 1);
     G.paint(rodC, panel); rodC.style.display = '';
     var rl = Math.floor((Lw - panel.w) / 2);
     rodC.style.left = (rl * S) + 'px';
@@ -844,8 +844,8 @@ function buildRodPieces(Lw) {
   function tryShowOver() {                         // 還有魚在飛向桶子的話等它落下，數字才是最後的
     if (fishes.some(function (f) { return f.caught && !f.done; })) { after(0.2, tryShowOver); return; }
     G.paint(overP, buildOverPanel(shown));
-    G.paint(document.getElementById('replayc'), G.button(buildReplayIcon(), 'G', 6, 5, 3));
-    G.paint(document.getElementById('overhomec'), G.button(G.iconHome(), 'Y', 5, 4, 3));
+    G.paint(document.getElementById('replayc'), G.button(buildReplayIcon(), 'G', 6, 5, 1));
+    G.paint(document.getElementById('overhomec'), G.button(G.iconHome(), 'Y', 5, 4, 1));
     overEl.classList.remove('hidden'); overReady = true;
   }
   function cancelCelebration() {                  // 離開慶祝（開難度選單）：把還沒發生的爆炸／計時器全部取消，粒子清掉
@@ -967,7 +967,7 @@ function buildRodPieces(Lw) {
     lvlRow.innerHTML = '';
     var defs = [[10, 'G'], [20, 'C'], [50, 'Y'], [100, 'P']];
     defs.forEach(function (d) {
-      var btn = G.button(G.textGrid('1-' + d[0], 'K', 2), d[1], 4, 3);
+      var btn = G.button(G.textGrid('1-' + d[0], 'K', 2), d[1], 4, 3, 1);
       var g = G.make(btn.w, btn.h + 12);
       G.blit(g, btn, 0, 12);
       if (d[0] === max) G.blit(g, G.star(), Math.floor((btn.w - 11) / 2), 0);   // 預選上次難度：頭上放一顆星
