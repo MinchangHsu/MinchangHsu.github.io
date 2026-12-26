@@ -46,6 +46,11 @@
     <canvas class="px icon" data-icon="fishing"></canvas>
     <span class="title"><ruby>釣<rt>ㄉㄧㄠˋ</rt></ruby><ruby>魚<rt>ㄩˊ</rt></ruby><ruby>比<rt>ㄅㄧˇ</rt></ruby><ruby>大<rt>ㄉㄚˋ</rt></ruby><ruby>小<rt>ㄒㄧㄠˇ</rt></ruby></span>
   </a>
+  <!-- 接球杯子 -->
+  <a class="card" href="catching/index.html">
+    <canvas class="px icon" data-icon="catching"></canvas>
+    <span class="title"><ruby>接<rt>ㄐㄧㄝ</rt></ruby><ruby>球<rt>ㄑㄧㄡˊ</rt></ruby><ruby>杯<rt>ㄅㄟ</rt></ruby><ruby>子<rt>˙ㄗ</rt></ruby></span>
+  </a>
   <!-- ★ 新增遊戲：複製上面整個 <a class="card"> 區塊貼在這裡，改 href、標題；圖示在下方 ICONS 加一個函式，再把 data-icon 指到它 -->
 </div>
 <script src="shared/pixel.js"></script>
@@ -54,6 +59,19 @@
   var G = PX.G;
   // 卡片圖示（每個遊戲一個函式，回傳格子）
   var ICONS = {
+    catching: function () {
+      var g = G.panel(44, 26, 'A', 0, false);
+      G.rect(g, 1, 20, 42, 5, 'G');
+      G.blit(g, G.rows(['..KKK..', '.KRRRK.', 'KRWRRRK', 'KRRRRRK', 'KRRRRRK', '.KRRRK.', '..KKK..']), 8, 3);
+      G.blit(g, G.rows(['..KKK..', '.KRRRK.', 'KRWRRRK', 'KRRRRRK', 'KRRRRRK', '.KRRRK.', '..KKK..']), 29, 6);
+      var cup = G.make(18, 14);
+      G.rect(cup, 0, 0, 1, 13, 'K'); G.rect(cup, 17, 0, 1, 13, 'K'); G.rect(cup, 0, 13, 18, 1, 'K');
+      G.rect(cup, 1, 0, 1, 12, 'M'); G.rect(cup, 16, 0, 1, 12, 'M'); G.rect(cup, 1, 12, 16, 1, 'M');
+      G.rect(cup, 3, 3, 1, 6, 'W');
+      G.blit(g, cup, 13, 10);
+      G.blit(g, G.rows(['..KKK..', '.KRRRK.', 'KRWRRRK', 'KRRRRRK', 'KRRRRRK', '.KRRRK.', '..KKK..']), 18, 15);
+      return g;
+    },
     fishing: function () {
       var g = G.panel(44, 26, 'C', 0, false);
       G.rect(g, 1, 17, 42, 1, 'B'); G.rect(g, 1, 18, 42, 7, 'B');   // 水下深色帶
