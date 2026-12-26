@@ -57,6 +57,37 @@ const L2 = new Function(extract('logic') + '\nreturn { nextStreak: typeof nextSt
     assert.ok(r.balls.length === 3 || r.balls.length === 4);
   }
 }
+// 特殊球：N ≤ 10 全是 1 分球；N > 10 一定有特殊球（3/5/7/9），且存在一組球總分剛好 N
+{
+  const rnd = mulberry32(7);
+  const reachableSum = (vals, target) => { const dp = new Set([0]); vals.forEach((v) => [...dp].forEach((t) => { if (t + v <= target) dp.add(t + v); })); return dp.has(target); };
+  let sawBig = 0, sawSmall = 0;
+  for (let i = 0; i < 2000; i++) {
+    const r = makeRound(20, rnd);
+    r.balls.forEach((b) => assert.ok([1, 3, 5, 7, 9].includes(b.v), 'ball value in set'));
+    const vals = r.balls.map((b) => b.v);
+    assert.ok(reachableSum(vals, r.n), 'exact sum n=' + r.n + ' vals=' + vals);
+    if (r.n <= 10) {
+      sawSmall++;
+      assert.ok(vals.every((v) => v === 1), 'n<=10 all value 1');
+      assert.ok(vals.length === r.n + 2 || vals.length === r.n + 3);
+    } else {
+      sawBig++;
+      assert.ok(vals.some((v) => v > 1), 'n>10 has special ball, n=' + r.n);
+      assert.ok(vals.length <= 10, 'n>10 ball count stays small, got ' + vals.length);
+    }
+  }
+  assert.ok(sawBig > 0 && sawSmall > 0);
+  // 相鄰球可達性在新出題下仍成立
+  const rnd2 = mulberry32(8);
+  for (let i = 0; i < 500; i++) {
+    const r = makeRound(20, rnd2);
+    for (let k = 1; k < r.balls.length; k++) {
+      assert.ok(Math.abs(r.balls[k].x - r.balls[k - 1].x) / CATCH.CUP_SPEED * 1000 <= r.balls[k].at - r.balls[k - 1].at + 1e-6);
+    }
+  }
+}
+
 // catchResult
 assert.strictEqual(catchResult(5, 6, 6, 8), 'break');
 assert.strictEqual(catchResult(5, 5, 8, 8), 'win');
@@ -78,7 +109,7 @@ assert.strictEqual(catchResult(5, 4, 6, 8), 'playing');
 // 精靈（Task 2）
 {
   const PX = new Function(fs.readFileSync(path.join(__dirname, '../games/shared/pixel.js'), 'utf8') + '\nreturn PX;')();
-  const S = new Function('PX', extract('sprites') + '\nreturn { buildBall, buildCup, buildCupBroken, buildTarget };')(PX);
+  const S = new Function('PX', extract('sprites') + '\nreturn { buildBall, buildCup, buildCupBroken, buildTarget, cupLayout, ballSize };')(PX);
   const filled = (g) => g.p.reduce((a, r) => a + r.filter((c) => c !== '.').length, 0);
   assert.ok(filled(S.buildBall()) > 0, 'ball non-empty');
   [1, 5, 10, 20].forEach((n) => {
@@ -93,6 +124,18 @@ assert.strictEqual(catchResult(5, 4, 6, 8), 'playing');
   assert.ok(S.buildCup(5).back.h <= 50, 'cup has no plate area');
   assert.ok(S.buildTarget(7).w > 0 && S.buildTarget(20).w > S.buildTarget(7).w, 'target plate grows with digits');
   [0, 1, 2].forEach((i) => assert.ok(filled(S.buildCupBroken(i)) > 0, 'broken frame ' + i));
+  // 特殊球：1 分 7×7，其餘 11×11 且每種分值畫法不同
+  assert.strictEqual(S.buildBall(1).w, 7);
+  [3, 5, 7, 9].forEach((v) => assert.strictEqual(S.buildBall(v).w, 11, 'special ball size ' + v));
+  assert.notStrictEqual(JSON.stringify(S.buildBall(3).p), JSON.stringify(S.buildBall(5).p));
+  assert.strictEqual(S.ballSize(1), 7); assert.strictEqual(S.ballSize(9), 11);
+  // 杯內排列：每顆都在杯內寬度範圍內，且位置互不相同
+  const inner = S.buildCup().inner;
+  const lay = S.cupLayout([9, 9, 7, 5, 3, 1, 1, 1, 9, 9]);
+  assert.strictEqual(lay.length, 10);
+  lay.forEach((q) => assert.ok(q.x >= inner.x && q.x + q.s <= inner.x + inner.w, 'layout inside cup width'));
+  assert.strictEqual(new Set(lay.map((q) => q.x + ',' + q.y)).size, lay.length, 'unique positions');
+  assert.deepStrictEqual(S.cupLayout([1, 1]), S.cupLayout([1, 1, 3]).slice(0, 2), 'prefix stable');
 }
 
 // 連勝與煙火等級（比照 fishing：連續過關越多煙火越大，上限 5 級）
