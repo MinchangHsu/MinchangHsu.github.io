@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>釣魚比大小</title>
+<style>
+  :root { --s: 5px; --sky: 28; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    height: 100dvh; position: relative; background: var(--pal-C, #7ccbd6);
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    touch-action: manipulation; overscroll-behavior: none;
+  }
+  button, a { touch-action: manipulation; }
+  /* 像素圖：邏輯像素 × 整數倍率 --s，最近鄰放大 */
+  .px { display: block; image-rendering: crisp-edges; image-rendering: pixelated;
+        width: calc(var(--w) * var(--s)); height: calc(var(--h) * var(--s)); }
+  .abs { position: absolute; left: 0; top: 0; pointer-events: none; }
+  #bg { z-index: 0; }
+  #wave { z-index: 1; top: calc(var(--sky) * var(--s)); }
+  #float { z-index: 2; }
+  #bubbles, #sea, #plates, #front { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--sky) * var(--s)); overflow: hidden; }
+  #bubbles { z-index: 4; pointer-events: none; }
+  #sea { z-index: 5; cursor: pointer; }
+  #plates { z-index: 6; pointer-events: none; }
+  #front { z-index: 8; pointer-events: none; }
+  #front canvas { position: absolute; left: 0; top: calc(var(--sky) * var(--s) * -1); }
+  .btn { position: absolute; top: calc(var(--s) * 2); z-index: 20; display: block; background: none; border: 0; padding: 0; cursor: pointer; }
+  .btn:active { transform: translateY(calc(var(--s) * 2)); }
+  #home { left: calc(var(--s) * 2); }
+  #menu { left: calc(var(--s) * 26); }
+  #mute { right: calc(var(--s) * 2); }
+  #rod { position: absolute; top: calc(var(--s) * 2); z-index: 10; pointer-events: none; }
+  #bucketb, #bucketf { position: absolute; right: calc(var(--s) * 3); bottom: calc(var(--s) * 3); pointer-events: none; }
+  #bucketb { z-index: 11; }
+  #bucketf { z-index: 13; }
+  #flyl { position: absolute; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; }
+  #flyl canvas { position: absolute; left: 0; top: 0; }
+  .bump { animation: bump .2s steps(2); }
+  @keyframes bump { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(var(--s)) } }
+  #score { position: absolute; z-index: 12; right: calc(var(--s) * 34); bottom: calc(var(--s) * 4); pointer-events: none; }
+  .fish { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; } /* 寬高由 JS 依物種畫格設定 */
+  .fish .inner { position: absolute; inset: 0; }
+  .fish canvas { position: absolute; left: 0; top: 0; }
+  .fish .clip { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; }
+  /* 游泳幀：整張精靈表（各幀橫排）每次平移一整幀寬；steps() 逐格跳、不補間，換幀不重畫像素 */
+  @keyframes swim { to { transform: translateX(calc(var(--sw) * -1)); } }
+  .fish .flip { transform: scaleX(-1); }
+  .fish.shake .inner { animation: shake .45s steps(9); }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0) } 20% { transform: translateX(calc(var(--s) * -3)) }
+    40% { transform: translateX(calc(var(--s) * 3)) } 60% { transform: translateX(calc(var(--s) * -2)) }
+    80% { transform: translateX(calc(var(--s) * 2)) }
+  }
+  #fxl { position: absolute; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+  #fxl canvas { position: absolute; left: 0; top: 0; }
+  #start {
+    position: absolute; inset: 0; z-index: 50; background: var(--pal-C, #7ccbd6);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--s) * 4);
+  }
+  #start .row { display: flex; gap: calc(var(--s) * 3); flex-wrap: wrap; justify-content: center; padding: 0 calc(var(--s) * 3); }
+  .lvl { background: none; border: 0; padding: 0; cursor: pointer; }
+  .lvl:active { transform: translateY(calc(var(--s) * 2)); }
+  .hidden { display: none !important; }
+  @media (prefers-reduced-motion: reduce) { .fish.shake .inner { animation-duration: .2s; } .bump { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="bg" class="px abs"></canvas>
+<canvas id="wave" class="px abs"></canvas>
+<canvas id="float" class="px abs"></canvas>
+<div id="bubbles"></div>
+<div id="sea"></div>
+<div id="plates"></div>
+<div id="front"><canvas id="frontc" class="px"></canvas></div>
+<canvas id="bucketb" class="px"></canvas>
+<div id="flyl"></div>
+<canvas id="bucketf" class="px"></canvas>
+<canvas id="score" class="px"></canvas>
+<a id="home" class="btn" href="../index.html" aria-label="home"><canvas class="px"></canvas></a>
+<button id="menu" class="btn" aria-label="level"><canvas class="px"></canvas></button>
+<canvas id="rod" class="px"></canvas>
+<button id="mute" class="btn" aria-label="sound"><canvas class="px"></canvas></button>
+<div id="fxl"></div>
+
+<div id="start">
+  <canvas id="hero" class="px"></canvas>
+  <div class="row" id="lvlrow"></div>
+</div>
+
+<script src="../shared/pixel.js"></script>
+<script src="../shared/swim.js"></script>
+
+<script id="logic">
+// ===== 出題邏輯（純函式，不碰 DOM）=====
+// 規則：魚的數字「嚴格小於」釣竿強度才釣得起來（n < rod）；等於也釣不起來。
+function canCatch(rod, n) { return n < rod; }
+
+function randInt(lo, hi, rnd) { return lo + Math.floor(rnd() * (hi - lo + 1)); }
+
+// 從 [lo,hi] 中不重複地抽 k 個數字，且排除 skip
+function pickDistinct(lo, hi, k, skip, rnd) {
+  var pool = [];
+  for (var i = lo; i <= hi; i++) if (i !== skip) pool.push(i);
+  for (var j = pool.length - 1; j > 0; j--) { // Fisher-Yates
+    var r = Math.floor(rnd() * (j + 1)), t = pool[j]; pool[j] = pool[r]; pool[r] = t;
+  }
+  return pool.slice(0, k);
+}
+
+// 出題保證：
+//  1) 釣竿強度 rod 落在 [min+2, max-2]（1–10 時為 3–8），因此比 rod 小的數字至少 2 個、比 rod 大的至少 2 個
+//  2) 魚共 count(預設 6) 條，數字互不重複、且絕不等於 rod
+//  3) 可釣（< rod）至少 2 條、釣不起（> rod）至少 2 條，可釣最多 4 條
+function makeRound(min, max, rnd, count) {
+  rnd = rnd || Math.random; count = count || 6;
+  var rod = randInt(min + 2, max - 2, rnd);
+  var small = rod - min, big = max - rod;            // 兩邊可用的數字個數（皆 ≥ 2）
+  var cLo = Math.max(2, count - big), cHi = Math.min(4, small);
+  var c = randInt(cLo, cHi, rnd);                    // 可釣條數
+  var fish = pickDistinct(min, rod - 1, c, -1, rnd)
+    .concat(pickDistinct(rod + 1, max, count - c, -1, rnd));
+  for (var j = fish.length - 1; j > 0; j--) { var r = Math.floor(rnd() * (j + 1)), t = fish[j]; fish[j] = fish[r]; fish[r] = t; }
+  return { rod: rod, fish: fish };
+}
+</script>
+
+<script id="sprites">
+// ===== 釣魚遊戲專用精靈（純資料／純函式，不碰 DOM；與 pixel.js 共用 16 色色票）=====
+// 規格（所有海洋生物共用）：
+//  每種生物有自己的畫格 w×h（邏輯像素），只畫朝右（頭在右、尾在左）；錨點 = 左上角。
+//  數字牌（白底黑框，21×11，四角缺角）位置因造型而固定，記在 CREATURES[i].plate = [x, y]；
+//  3 位數「100」寬 17 格，剛好放進牌內（左右各留 1 格）。數字高 7 格，S≥5 時 ≥ 35 CSS px。
+//  圖層（由下到上）：尾 → 鰭 → 身體 → 花紋 → 數字牌 → 眼睛 → 最後統一加黑色輪廓。
+//  圖層角色字母 b 身體 / p 花紋 / f 鰭尾 / w 白 / l 沙色肚皮 / e 眼白 / k 黑 / y 黃，
+//  經 colorway [b,p,f] 換成色票字母；不新增任何色票以外的顏色。
+//  數字另畫在不鏡射的一層；生物朝左時只鏡射身體層，數字層平移 (w - 2*plate.x - 21) 格對齊鏡射後的牌。
+//  【體型與數字無關】生物種類（含大小）只由 pickCreatures 抽選，與數字完全獨立。
+var CREATURE_MAXH = 42;
+
+function ellIn(cx, cy, rx, ry, x, y) { var dx = (x - cx) / (rx + 0.5), dy = (y - cy) / (ry + 0.5); return dx * dx + dy * dy <= 1; }
+function fillEll(g, cx, cy, rx, ry, c, keep) {
+  for (var y = 0; y < g.h; y++) for (var x = 0; x < g.w; x++)
+    if (ellIn(cx, cy, rx, ry, x, y) && (!keep || keep(x, y))) g.p[y][x] = c;
+}
+function fillFn(g, fn) { for (var y = 0; y < g.h; y++) for (var x = 0; x < g.w; x++) { var c = fn(x, y); if (c) g.p[y][x] = c; } }
+function thickLine(g, x0, y0, x1, y1, th, c) {
+  var n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) || 1;
+  for (var t = 0; t <= n; t++) PX.G.rect(g, Math.round(x0 + (x1 - x0) * t / n) - Math.floor(th / 2), Math.round(y0 + (y1 - y0) * t / n) - Math.floor(th / 2), th, th, c);
+}
+// 扇形尾巴：從 xr 往左 xl 展開，notch>0 時最左端挖叉口
+function fanTail(g, xl, xr, cy, k, maxh, c, notch) {
+  for (var x = xl; x <= xr; x++) {
+    var h = Math.min(maxh, Math.round(1 + (xr - x) * k));
+    for (var y = cy - h; y <= cy + h; y++) {
+      if (notch && x - xl < notch && Math.abs(y - cy) < notch - (x - xl)) continue;
+      PX.G.set(g, x, y, c);
+    }
+  }
+}
+function putCells(g, cells, c) { cells.forEach(function (p) { PX.G.set(g, p[0], p[1], c); }); }
+
+// ---- 經典三型（圓魚／細長魚／高圓魚），畫在 44×28，身體中心 (25,14) ----
+function classic(rx, ry, tailKind, patKind, fins) {
+  var CX = 25, CY = 14;
+  function inB(x, y) { return ellIn(CX, CY, rx, ry, x, y); }
+  function bTop(x) { for (var y = 0; y < 28; y++) if (inB(x, y)) return y; return -1; }
+  function bBot(x) { for (var y = 27; y >= 0; y--) if (inB(x, y)) return y; return -1; }
+  return function (L, fr) {
+    var sw = [0, -2, 0, 2][fr || 0], fd = [0, 1, 0, -1][fr || 0];   // 尾巴上下擺幅、背鰭／腹鰭輕彈
+    var tl = CX - rx + 1;
+    fillFn(L.tail, function (x, y) {
+      if (x < 1 || x > tl) return;
+      var h = Math.round(1 + (tl - x) * (tailKind === 'fork' ? 0.9 : tailKind === 'tri' ? 0.7 : 0.55));
+      if (tailKind === 'round') h = Math.min(h, 7);
+      h = Math.min(h, 9);
+      var dy = Math.abs(y - Math.round(sw * (tl - x) / tl) - CY);   // 尾巴整條隨 x 越往尾端擺越大
+      if (dy > h) return;
+      if (tailKind === 'fork' && x < 4 && dy < 4 - x) return;
+      return 'f';
+    });
+    fillFn(L.fin, function (x, y) {
+      var top = bTop(x), bot = bBot(x);
+      if (x >= CX - 5 && x <= CX + 3 && top > 0) {
+        var hf = Math.max(0, 4 - Math.floor(Math.abs(x - (CX - 1)) / 2) + fd);
+        if (y < top && y >= top - hf && y >= 1) return 'f';
+      }
+      if (fins === 'both' && x >= CX - 3 && x <= CX + 1 && bot > 0) {
+        if (y > bot && y <= bot + 3 - Math.floor(Math.abs(x - (CX - 1)) / 2) + fd) return 'f';
+      }
+    });
+    fillFn(L.body, function (x, y) { return inB(x, y) ? 'b' : null; });
+    fillFn(L.pat, function (x, y) {
+      if (!inB(x, y)) return;
+      if (patKind === 'stripes') return (x >= 10 && x <= 31 && (x % 7 === 2 || x % 7 === 3)) ? 'p' : null;
+      if (patKind === 'back') { if (y <= CY - ry + 2) return 'p'; if (y >= CY + ry - 1) return 'w'; return null; }
+      if (patKind === 'dots') return ((x % 6 === 0 || x % 6 === 1) && (y % 5 === 0 || y % 5 === 1) && x < 36) ? 'p' : null;
+    });
+  };
+}
+
+// ---- 河豚：圓滾滾帶小刺 ----
+function paintPuffer(L, fr) {
+  var CX = 24, CY = 16, RX = 17, RY = 14, ft = [[0, 0], [-1, -1], [0, 0], [1, 1]][fr || 0];   // 側鰭拍動、尾巴小幅擺
+  fanTail(L.tail, 3, 8, CY + [0, -1, 0, 1][fr || 0], 0.8, 5, 'f', 0);
+  fillEll(L.body, CX, CY, RX, RY, 'b');
+  for (var a = 0; a < 16; a++) {            // 一圈短刺（接在身體外）
+    var th = a * Math.PI / 8;
+    [1.04, 1.1, 1.17].forEach(function (t) {
+      var x = Math.round(CX + (RX + .5) * t * Math.cos(th)), y = Math.round(CY + (RY + .5) * t * Math.sin(th));
+      if (!ellIn(CX, CY, RX, RY, x, y)) PX.G.set(L.fin, x, y, 'f');
+    });
+  }
+  fillFn(L.pat, function (x, y) {
+    if (!ellIn(CX, CY, RX, RY, x, y)) return;
+    if (y >= 24) return 'l';                  // 沙色肚皮
+    if (((x + 2 * y) % 9 === 0) && y < 24) return 'p';
+  });
+  putCells(L.pat, [[24, 22], [25, 22], [22, 23], [23, 23], [24, 23], [25, 23], [22, 24], [23, 24], [24, 24]].map(function (p) { return [p[0] + ft[0], p[1] + ft[1]]; }), 'f'); // 側鰭
+  putCells(L.pat, [[39, 18], [40, 18], [41, 18], [39, 19]], 'k');                                              // 小嘴
+}
+
+// ---- 小鯨魚：翹起的尾鰭、白肚皮、噴孔 ----
+function paintWhale(L, fr) {
+  var CX = 27, CY = 17, RX = 19, RY = 11;
+  var fl = [
+    'fff...fff..', 'ffff.ffff..', '.fffffff...', '..fffff....', '...fff.....', '...fff.....', '...fff.....',
+    '..ffff.....', '..ffff.....', '..fffff....', '..ffffff...', '...fffffff.', '....ffffff.', '....fffffff'
+  ];
+  PX.G.blit(L.tail, PX.G.rows(fl), 1, 3 + [0, -2, 0, 2][fr || 0]);   // 尾鰭上下拍
+  fillEll(L.body, CX, CY, RX, RY, 'b');
+  fillFn(L.pat, function (x, y) {
+    if (!ellIn(CX, CY, RX, RY, x, y)) return;
+    if (y >= 23 && x >= 12) return 'w';
+    if (y <= 9 && x % 6 === 2) return 'p';
+  });
+  var fy = [0, 1, 1, 0][fr || 0];
+  putCells(L.pat, [[26, 24], [27, 24], [28, 24], [29, 24], [27, 25], [28, 25], [29, 25], [30, 25], [29, 26], [30, 26], [31, 26]].map(function (p) { return [p[0] - fy, p[1] + fy]; }), 'f'); // 胸鰭（輕划）
+  putCells(L.pat, [[42, 19], [43, 20], [44, 20], [45, 19]], 'k');                                                                     // 微笑
+}
+
+// ---- 可愛鯊魚：圓潤、白肚皮、不露牙 ----
+function paintShark(L, fr) {
+  var CX = 26, CY = 17, RX = 20, RY = 9, ss = [0, -2, 0, 2][fr || 0];   // 尾鰭左右（上下）掃動
+  thickLine(L.tail, 8, 17, 2, 6 + ss, 3, 'f'); thickLine(L.tail, 8, 17, 3, 27 + ss, 3, 'f'); PX.G.rect(L.tail, 5, 13 + Math.round(ss / 2), 4, 8, 'f');
+  var d = [[24, 25], [23, 26], [22, 27], [21, 28], [20, 29], [20, 30]];   // 背鰭：y=2..7 的左右範圍
+  d.forEach(function (r, i) { PX.G.rect(L.fin, r[0], 2 + i, r[1] - r[0] + 1, 1, 'f'); });
+  [[25, 29], [24, 28], [24, 27], [24, 26]].forEach(function (r, i) { PX.G.rect(L.fin, r[0], 27 + i, r[1] - r[0] + 1, 1, 'f'); }); // 胸鰭
+  fillEll(L.body, CX, CY, RX, RY, 'b');
+  fillFn(L.pat, function (x, y) {
+    if (!ellIn(CX, CY, RX, RY, x, y)) return;
+    if (y >= 23 && x >= 10) return 'w';
+    if (y <= 10 && (x % 8 === 3 || x % 8 === 4) && x < 36) return 'p';
+  });
+  putCells(L.pat, [[38, 15], [38, 16], [38, 17], [38, 18], [38, 19]], 'k');   // 鰓
+  putCells(L.pat, [[42, 20], [43, 20], [44, 20], [45, 19]], 'k');             // 微笑
+}
+
+// ---- 海龜：圓殼、四肢鰭、探出頭 ----
+function paintTurtle(L, fr) {
+  var CX = 24, CY = 14, RX = 16, RY = 11;
+  fillEll(L.fin, 43, 15, 5, 4, 'f');                       // 頭
+  var fe = [[0, 0], [2, -3], [0, 0], [-2, 2]][fr || 0], be = [[0, 0], [-2, -3], [0, 0], [2, 2]][fr || 0];   // 前後鰭划水
+  thickLine(L.fin, 34, 19, 41 + fe[0], 27 + fe[1], 3, 'f'); thickLine(L.fin, 14, 19, 7 + be[0], 26 + be[1], 3, 'f');
+  PX.G.rect(L.fin, 4, 17, 5, 3, 'f');                      // 小尾巴
+  fillEll(L.body, CX, CY, RX, RY, 'b', function (x, y) { return y <= 21; });
+  fillEll(L.body, CX, 22, 14, 2, 'l', function (x, y) { return y >= 22; });   // 腹甲
+  fillFn(L.pat, function (x, y) {
+    if (!ellIn(CX, CY, RX, RY, x, y) || y > 21) return;
+    if (!ellIn(CX, CY, 13, 8, x, y)) return 'p';           // 殼緣
+  });
+  putCells(L.pat, [[46, 17], [47, 17]], 'k');
+}
+
+// ---- 水母：圓傘、飄動觸手（可輕微上下浮動，由遊戲端處理）----
+function paintJelly(L, fr) {
+  var CX = 24, CY = 19, sh = [[21, 15], [20, 16], [19, 17], [20, 16]][fr || 0], RX = sh[0], RY = sh[1];   // 傘收縮／舒張
+  fillEll(L.body, CX, CY, RX, RY, 'b', function (x, y) { return y <= CY; });
+  fillFn(L.pat, function (x, y) {
+    if (y === 20 && x >= CX - RX + 1 && x <= CX + RX - 1) return 'f';                       // 傘緣
+    if (y === 21 && x >= CX - RX + 2 && x <= CX + RX - 2 && x % 6 < 3) return 'f';
+    if (ellIn(CX, CY, RX, RY, x, y) && y <= CY && ((y === 6 && x % 8 === 2) || (y === 5 && x % 8 === 6) || (y === 8 && x % 8 === 4 && (x < 12 || x > 36)))) return 'p';
+  });
+  [8, 15, 22, 29, 36].forEach(function (x0, i) {                          // 觸手（隨幀換相位左右擺）
+    for (var y = 22; y <= 35; y++) {
+      var xc = x0 + Math.round(Math.sin(y * 0.55 + i + (fr || 0) * 1.57) * 1.6);
+      PX.G.rect(L.tail, xc, y, y > 32 ? 1 : 2, 1, 'f');
+    }
+  });
+  [[42, 22], [42, 23], [43, 24], [43, 25], [42, 26], [42, 27]].forEach(function (p) { PX.G.set(L.tail, p[0] + [0, 1, 0, -1][fr || 0], p[1], 'f'); });
+}
+
+// ---- 章魚：圓頭 + 4 條粗短、大弧度、末端卷曲的觸手（每條至少 3 格寬）----
+function paintOctopus(L, fr) {
+  fr = fr || 0;
+  var CX = 27, CY = 14;
+  var legs = [   // 4 條粗觸手（前段寬 4、末段寬 3）：兩側往外甩並卷起，中間兩條往下再內卷
+    [[14, 21], [11, 27], [10, 33], [7, 38], [3, 37], [2, 33]],
+    [[22, 24], [21, 30], [20, 35], [17, 39], [13, 38]],
+    [[32, 24], [33, 30], [34, 35], [37, 39], [41, 38]],
+    [[41, 21], [43, 27], [44, 33], [46, 38], [50, 38], [51, 34]]
+  ];
+  legs.forEach(function (pts0, k) {                // 觸手擺動／卷曲：第 3 點起依幀往左右甩，越靠末端越大（每條相位不同）
+    var o = [0, 2, 0, -2][(fr + k) % 4], m = pts0.length - 2, pts = pts0.map(function (p, i) {
+      if (i < 2 || !o) return p;
+      return [Math.max(3, Math.min(50, p[0] + Math.round(o * (i - 1) / m))), p[1] - 1];
+    });
+    for (var i = 0; i + 1 < pts.length; i++) {
+      var th = i + 2 < pts.length ? 4 : 3;
+      thickLine(L.body, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], th, 'b');
+    }
+    putCells(L.pat, [[pts[1][0], pts[1][1]], [pts[2][0], pts[2][1]]], 'f');        // 吸盤
+  });
+  fillEll(L.body, CX, CY, 15, 12, 'b');
+  fillFn(L.pat, function (x, y) { if (ellIn(CX, CY, 15, 12, x, y) && y <= 4 && x % 5 === 0) return 'p'; });
+  putCells(L.pat, [[19, 5], [20, 5], [35, 5], [36, 5]], 'p');
+  PX.G.rect(L.eye, 24, 18, 3, 3, 'e'); PX.G.rect(L.eye, 25, 19, 2, 2, 'k');      // 第二隻眼
+  putCells(L.pat, [[29, 22], [30, 23], [31, 23], [32, 22]], 'k');                // 微笑
+  putCells(L.pat, [[22, 22], [23, 22], [36, 22], [37, 22]], 'P');                // 腮紅
+}
+
+// ---- 魟魚：風箏形扁平身體、兩側寬大胸鰭（翅膀）、細長尾巴、圓圓的頭與可愛的臉 ----
+function paintRay(L, fr) {
+  fr = fr || 0;
+  var CY = 16, A = [15.5, 14, 12.5, 14][fr], TX = [25, 26, 27, 26][fr];   // 翅膀拍動：翼展與翼尖位置隨幀變
+  function hh(x) {                            // 風箏形上下半高：尾基 x=14 → 翼尖 x=TX（後緣凹弧）→ 吻 x=56
+    if (x < 14 || x > 56) return -1;
+    if (x <= TX) return A * Math.pow((x - 14) / (TX - 14), 1.35);
+    return A * Math.pow(1 - (x - TX) / (57 - TX), 0.9);
+  }
+  function inK(x, y) { var h = hh(x); return h >= 0 && Math.abs(y - CY) <= h || ellIn(49, CY, 6, 5, x, y); }
+  var tw = [0, 1, 0, -1][fr], tail = [[13, 16], [10, 16], [8, 17 + tw], [6, 17 + tw], [4, 16 + tw * 2], [2, 15 + tw * 2], [1, 13 + tw * 2]];   // 細長尾巴（末端微翹、跟著擺）
+  for (var i = 0; i + 1 < tail.length; i++) thickLine(L.tail, tail[i][0], tail[i][1], tail[i + 1][0], tail[i + 1][1], i < 3 ? 2 : 1, 'f');
+  fillFn(L.body, function (x, y) { return inK(x, y) ? 'b' : null; });
+  fillFn(L.pat, function (x, y) {
+    if (!inK(x, y)) return;
+    var dy = Math.abs(y - CY);
+    if (x >= 17 && x <= 36 && dy >= A - 3.5) return 'f';                              // 翼尖
+    if (x <= TX && dy > hh(x) - 1.8 && dy >= 5) return 'f';                           // 後緣
+  });
+  [[26, 6], [27, 6], [34, 7], [35, 7], [30, 9], [26, 26], [27, 26], [34, 25], [35, 25], [30, 23]].forEach(function (p) { if (inK(p[0], p[1])) PX.G.set(L.pat, p[0], p[1], 'p'); });
+  putCells(L.pat, [[52, 19], [53, 19], [54, 18]], 'k');                               // 微笑
+  putCells(L.pat, [[48, 17], [49, 17], [48, 18], [49, 18]], 'P');                     // 腮紅
+}
+
+// ---- 燈籠魚：頭頂發光燈籠、小牙齒 ----
+function paintAngler(L, fr) {
+  var CX = 23, CY = 20, sw = [0, -2, 0, 2][fr || 0], ld = [0, 1, 2, 1][fr || 0];   // 尾巴擺、燈籠上下晃
+  fanTail(L.tail, 1, 7, CY + sw, 0.9, 6, 'f', 3);
+  [[14, 9], [15, 8], [16, 7], [17, 6], [18, 5]].forEach(function (p) { PX.G.rect(L.fin, p[0], p[1], 8 - (p[0] - 14), 1, 'f'); }); // 背鰭
+  putCells(L.fin, [[29, 9], [30, 8], [31, 7], [32, 6], [33, 5]], 'f');                        // 燈籠柄（下段）
+  thickLine(L.fin, 33, 5, 35, 3 + ld, 1, 'f');                                                // 燈籠柄（上段，跟著燈籠晃）
+  PX.G.rect(L.fin, 36, 1 + ld, 3, 3, 'y'); PX.G.set(L.fin, 37, 2 + ld, 'w');                  // 燈籠
+  fillEll(L.body, CX, CY, 17, 11, 'b');
+  fillFn(L.pat, function (x, y) { if (ellIn(CX, CY, 17, 11, x, y) && (x + 2 * y) % 9 === 0 && y > 12) return 'p'; });
+  PX.G.rect(L.pat, 34, 24, 6, 1, 'k'); putCells(L.pat, [[35, 25], [37, 25], [39, 25]], 'w');
+}
+
+// ---- 物種表 ----
+// colorways 每項 [b 身體, p 花紋, f 鰭/尾]；主體色不用 G/A/C/B（淺水區會融入背景），G 只作花紋
+var CREATURES = [
+  { name: 'round', frames: 4, fps: 5,   w: 44, h: 28, plate: [15, 9],  eye: [37, 10], paint: classic(17, 10, 'fork',  'stripes', 'top'),
+    cws: [['O', 'R', 'Y'], ['P', 'V', 'Y'], ['R', 'Y', 'O']] },
+  { name: 'slim', frames: 4, fps: 5,    w: 44, h: 28, plate: [15, 9],  eye: [37, 10], paint: classic(17, 8,  'tri',   'back',    'both'),
+    cws: [['Y', 'O', 'R'], ['V', 'P', 'Y'], ['O', 'Y', 'R']] },
+  { name: 'tall', frames: 4, fps: 5,    w: 44, h: 28, plate: [15, 9],  eye: [37, 10], paint: classic(15, 12, 'round', 'dots',    'top'),
+    cws: [['R', 'Y', 'O'], ['O', 'V', 'Y'], ['Y', 'G', 'D']] },
+  { name: 'puffer', frames: 4, fps: 5,  w: 48, h: 32, plate: [13, 11], eye: [35, 9],  paint: paintPuffer,
+    cws: [['Y', 'O', 'O'], ['O', 'R', 'Y'], ['P', 'V', 'V']] },
+  { name: 'whale', frames: 4, fps: 4.5,   w: 52, h: 32, plate: [17, 12], eye: [41, 13], paint: paintWhale,
+    cws: [['V', 'P', 'P'], ['P', 'V', 'V'], ['O', 'Y', 'R']] },
+  { name: 'shark', frames: 4, fps: 5,   w: 52, h: 32, plate: [16, 12], eye: [40, 12], paint: paintShark,
+    cws: [['V', 'P', 'P'], ['P', 'V', 'V'], ['R', 'O', 'O']] },
+  { name: 'turtle', frames: 4, fps: 4.5,  w: 50, h: 32, plate: [14, 9],  eye: [43, 12], paint: paintTurtle,
+    cws: [['D', 'G', 'Y'], ['T', 'E', 'S'], ['V', 'P', 'Y']] },
+  { name: 'jelly', frames: 4, fps: 4,   w: 48, h: 38, plate: [14, 8],  eye: [38, 11], paint: paintJelly, bob: true,
+    cws: [['P', 'W', 'V'], ['V', 'W', 'P'], ['A', 'W', 'P']] },
+  { name: 'octopus', frames: 4, fps: 4.5, w: 54, h: 42, plate: [17, 5],  eye: [33, 18], paint: paintOctopus,
+    cws: [['P', 'V', 'W'], ['O', 'R', 'Y'], ['V', 'P', 'W']] },
+  { name: 'ray', frames: 4, fps: 5,     w: 60, h: 34, plate: [24, 11], eye: [50, 12],  paint: paintRay,
+    cws: [['E', 'T', 'Y'], ['V', 'P', 'P'], ['P', 'V', 'V']] },
+  { name: 'angler', frames: 4, fps: 5,  w: 48, h: 34, plate: [13, 15], eye: [35, 14], paint: paintAngler,
+    cws: [['V', 'P', 'E'], ['T', 'E', 'Y'], ['R', 'O', 'Y']] }
+];
+
+// 回傳 {tail,fin,body,pat,plate,eye}：每層都是格子（'.' 透明）
+function creatureLayers(idx, fr) {
+  var G = PX.G, sp = CREATURES[idx], L = {};
+  ['tail', 'fin', 'body', 'pat', 'plate', 'eye'].forEach(function (n) { L[n] = G.make(sp.w, sp.h); });
+  sp.paint(L, fr || 0);
+  var px = sp.plate[0], py = sp.plate[1], x, y;
+  for (y = py; y < py + 11; y++) for (x = px; x < px + 21; x++) {   // 圓角白底黑框數字牌，四個角留空
+    if ((x === px || x === px + 20) && (y === py || y === py + 10)) continue;
+    L.plate.p[y][x] = (x === px || x === px + 20 || y === py || y === py + 10) ? 'K' : 'W';
+  }
+  var ex = sp.eye[0], ey = sp.eye[1];
+  for (y = 0; y < 3; y++) for (x = 0; x < 3; x++) L.eye.p[ey + y][ex + x] = (x >= 1 && y >= 1) ? 'k' : 'e';
+  return L;
+}
+
+// 組出整隻生物（格子，朝右）。cwIdx 為該物種的配色編號
+function buildFish(idx, cwIdx, fr) {
+  var G = PX.G, sp = CREATURES[idx], L = creatureLayers(idx, fr || 0), cw = sp.cws[cwIdx % sp.cws.length];
+  var map = { b: cw[0], p: cw[1], f: cw[2], w: 'W', l: 'S', e: 'W', k: 'K', y: 'Y' };
+  var g = G.make(sp.w, sp.h);
+  ['tail', 'fin', 'body', 'pat', 'plate', 'eye'].forEach(function (n) { G.blit(g, L[n], 0, 0, map); });
+  return G.outline(g, 'K');
+}
+// 精靈表：同一隻生物所有幀橫向排成一張（w×frames 寬、h 高），遊戲端用 CSS steps() 換幀，不重畫像素
+function buildFishSheet(idx, cwIdx) {
+  var G = PX.G, sp = CREATURES[idx], sheet = G.make(sp.w * sp.frames, sp.h);
+  for (var f = 0; f < sp.frames; f++) G.blit(sheet, buildFish(idx, cwIdx, f), f * sp.w, 0);
+  return sheet;
+}
+// 游動／點擊用的幾何資料（與 shared/swim.js 共用）：畫格大小、牌位置、水母浮動旗標、含輪廓的非透明像素遮罩
+function creatureGeom(idx) {
+  var sp = CREATURES[idx], mask = [], y, x, f;
+  for (y = 0; y < sp.h; y++) { var row = []; for (x = 0; x < sp.w; x++) row.push(0); mask.push(row); }
+  for (f = 0; f < sp.frames; f++) {                         // 非透明像素 = 所有幀的聯集，點擊與重疊判定不隨目前幀改變
+    var g = buildFish(idx, 0, f);
+    for (y = 0; y < g.h; y++) for (x = 0; x < g.w; x++) if (g.p[y][x] !== '.') mask[y][x] = 1;
+  }
+  return { w: sp.w, h: sp.h, plate: sp.plate, bob: !!sp.bob, mask: mask };
+}
+// 數字牌（21×11，含數字）獨立一層，畫在所有魚身之上，所以不會被別隻魚蓋住
+function buildPlateSprite(n) {
+  var G = PX.G, g = G.make(21, 11), s = String(n), w = G.textSize(s, 1).w, x, y;
+  for (y = 0; y < 11; y++) for (x = 0; x < 21; x++) {
+    if ((x === 0 || x === 20) && (y === 0 || y === 10)) continue;
+    g.p[y][x] = (x === 0 || x === 20 || y === 0 || y === 10) ? 'K' : 'W';
+  }
+  G.text(g, s, 10 - Math.floor(w / 2), 2, 'K', 1);
+  return g;
+}
+// 數字層（不鏡射的獨立一層）：置中於該物種的數字牌
+function buildFishNumber(n, idx) {
+  var G = PX.G, sp = CREATURES[idx], s = String(n), g = G.make(sp.w, sp.h), w = G.textSize(s, 1).w;
+  G.text(g, s, sp.plate[0] + 10 - Math.floor(w / 2), sp.plate[1] + 2, 'K', 1);
+  return g;
+}
+// 朝左（身體鏡射）時，數字層需平移的格數，使它仍落在鏡射後的牌上
+function numberShift(idx) { var sp = CREATURES[idx]; return sp.w - 2 * sp.plate[0] - 21; }
+
+// 抽生物：從所有物種中隨機抽 count 種（不重複；count 大於物種數時才循環），
+// 並盡量讓主體色不同。只用 rnd，與數字完全無關（數字由 makeRound 另外決定）。
+function pickCreatures(count, rnd) {
+  rnd = rnd || Math.random;
+  var idx = [], i, j, t;
+  for (i = 0; i < CREATURES.length; i++) idx.push(i);
+  for (j = idx.length - 1; j > 0; j--) { i = Math.floor(rnd() * (j + 1)); t = idx[j]; idx[j] = idx[i]; idx[i] = t; }
+  var used = {}, out = [];
+  for (i = 0; i < count; i++) {
+    var sp = idx[i % idx.length], n = CREATURES[sp].cws.length, order = [], k;
+    for (k = 0; k < n; k++) order.push(k);
+    for (j = n - 1; j > 0; j--) { k = Math.floor(rnd() * (j + 1)); t = order[j]; order[j] = order[k]; order[k] = t; }
+    var cw = order[0];
+    for (k = 0; k < n; k++) if (!used[CREATURES[sp].cws[order[k]][0]]) { cw = order[k]; break; }
+    used[CREATURES[sp].cws[cw][0]] = 1;
+    out.push({ sp: sp, cw: cw });
+  }
+  return out;
+}
+
+// 水草：寬 9，擺動相位 phase；body/shade 為色票字母
+function buildWeed(h, phase, body, shade) {
+  var G = PX.G, g = G.make(9, h);
+  for (var y = 0; y < h; y++) {
+    var hw = y < 2 ? 0 : (y < 5 ? 1 : 1), cx = 4 + Math.round(Math.sin(y * 0.5 + phase) * 1.6);
+    if (y < 2) hw = 0;
+    for (var x = cx - hw; x <= cx + hw; x++) G.set(g, x, y, x === cx + hw && hw > 0 ? shade : body);
+    if (y > 3 && y % 6 === 3) G.set(g, cx + hw + 1, y, body);
+    if (y > 5 && y % 6 === 0) G.set(g, cx - hw - 1, y, body);
+  }
+  return G.outlined(g, 'K');
+}
+
+function buildBucket() {
+  var G = PX.G, g = G.make(26, 22), x, y;
+  for (y = 4; y < 20; y++) {
+    var l = 2 + Math.floor((y - 4) / 5), r = 23 - Math.floor((y - 4) / 5);
+    for (x = l; x <= r; x++) g.p[y][x] = (x >= r - 1) ? 'R' : 'O';
+    if (y === 9 || y === 10 || y === 15 || y === 16) for (x = l; x <= r; x++) g.p[y][x] = (x >= r - 1) ? 'O' : 'Y';
+  }
+  G.rect(g, 1, 3, 24, 2, 'M'); G.rect(g, 3, 3, 6, 1, 'W');
+  for (x = 4; x <= 21; x++) {
+    var dx = (x - 12.5) / 8.5, yy = Math.round(3 - 3 * Math.sqrt(Math.max(0, 1 - dx * dx)));
+    g.p[yy][x] = 'M';
+  }
+  return G.outlined(g, 'K');
+}
+
+// 桶子前層：只保留第 BUCKET_FRONT_ROW 列（含）以下（前緣＋桶身）；後層 = 整個桶子。魚畫在兩層之間，落入時就被前緣遮住
+var BUCKET_FRONT_ROW = 4;
+function buildBucketFront() {
+  var g = buildBucket(), o = PX.G.make(g.w, g.h), y, x;
+  for (y = BUCKET_FRONT_ROW; y < g.h; y++) for (x = 0; x < g.w; x++) o.p[y][x] = g.p[y][x];
+  return o;
+}
+
+// 釣起後「漸漸變小掉進桶子」用的預先縮小精靈：4 階段（寬高 100%／約 70%／約 50%／約 25%，皆為整數格，最近鄰降採樣，
+// 縮小後重新加輪廓）。畫的時候每階段都用同一個整數 S 放大，所以像素大小一致、只是整隻變小。
+//  階段 0：原樣（含數字牌）；階段 1：數字牌只留白框（數字縮小後看不清）；階段 2、3：不畫牌。facingLeft 時把身體鏡射、牌放到鏡射後的位置。
+var DROP_SCALES = [1, 0.7, 0.5, 0.25];
+function scaleNN(g, nw, nh) {
+  var o = PX.G.make(nw, nh), x, y;
+  for (y = 0; y < nh; y++) for (x = 0; x < nw; x++) o.p[y][x] = g.p[Math.min(g.h - 1, Math.floor((y + .5) * g.h / nh))][Math.min(g.w - 1, Math.floor((x + .5) * g.w / nw))];
+  return o;
+}
+function buildDropStages(idx, cwIdx, n, facingLeft) {
+  var G = PX.G, sp = CREATURES[idx], L = creatureLayers(idx), cw = sp.cws[cwIdx % sp.cws.length];
+  var map = { b: cw[0], p: cw[1], f: cw[2], w: 'W', l: 'S', e: 'W', k: 'K', y: 'Y' };
+  function compose(plateMode) {
+    var g = G.make(sp.w, sp.h);
+    ['tail', 'fin', 'body', 'pat'].forEach(function (k) { G.blit(g, L[k], 0, 0, map); });
+    G.blit(g, L.eye, 0, 0, map);
+    if (facingLeft) g = G.flipX(g);
+    if (plateMode) G.blit(g, buildPlateSprite(plateMode === 'num' ? n : ''), facingLeft ? sp.w - sp.plate[0] - 21 : sp.plate[0], sp.plate[1]);
+    return g;
+  }
+  return DROP_SCALES.map(function (k, i) {
+    var g = compose(i === 0 ? 'num' : (i === 1 ? 'blank' : ''));
+    if (i === 0) return G.outline(g, 'K');
+    return G.outlined(scaleNN(g, Math.round(sp.w * k), Math.round(sp.h * k)), 'K');
+  });
+}
+
+// 木棧橋：頂面在 row0，下面兩根柱子伸進水裡
+function buildPier(w) {
+  var G = PX.G, g = G.make(w, 14), x;
+  G.rect(g, 0, 0, w, 1, 'E'); G.rect(g, 0, 1, w, 3, 'T');
+  for (x = 0; x < w; x += 9) G.rect(g, x, 1, 1, 3, 'K');
+  [6, w - 12].forEach(function (px) { G.rect(g, px, 4, 4, 10, 'T'); G.rect(g, px, 4, 1, 10, 'E'); });
+  return G.outlined(g, 'K');
+}
+
+var SKYH = 28, SANDH = 16;
+
+// 整個背景（由遠到近）：天空/雲/水/沙 → 後排水草 → 棧橋 → 釣竿。回傳 {g, floatX, floatY}
+function buildWorld(Lw, Lh) {
+  var G = PX.G, g = G.bg(Lw, Lh, SKYH, SANDH, 11, 3), r = PX.rng(5), sandTop = Lh - SANDH;
+  var x = 4;
+  while (x < Lw - 10) {                             // 後排水草（深色，較高）
+    var hh = 12 + Math.floor(r() * 9);
+    G.blit(g, buildWeed(hh, r() * 6, 'D', 'D'), x, sandTop + 3 - hh);
+    x += 14 + Math.floor(r() * 12);
+  }
+  var x0 = Math.floor(Lw * 0.7), rodH = 24, rodW = 28;
+  G.blit(g, buildPier(Lw - x0 + 6), x0 - 6, SKYH - 3);
+  var tipY = SKYH - 1 - rodH + 2, lineLen = (SKYH + 12) - tipY;
+  G.blit(g, G.rodSprite(rodW, rodH, lineLen), x0, SKYH - 1 - rodH);
+  return { g: g, floatX: x0 + 2 - 2, floatY: SKYH + 12 - 1 };
+}
+// 前排水草（透明底，蓋在魚之上）
+function buildFront(Lw, Lh) {
+  var G = PX.G, g = G.make(Lw, Lh), r = PX.rng(9), sandTop = Lh - SANDH, x = 12;
+  while (x < Lw - 10) {
+    var hh = 10;
+    G.blit(g, buildWeed(hh, r() * 6, 'G', 'D'), x, sandTop + 8 - hh);
+    x += 26 + Math.floor(r() * 14);
+  }
+  return g;
+}
+// 水面波紋 2 幀（寬 Lw、高 4，對應世界第 SKYH..SKYH+3 列）
+function buildWave(Lw, frame) {
+  var G = PX.G, g = G.make(Lw, 4), off = frame ? 5 : 0;
+  for (var x = 0; x < Lw; x++) {
+    if (((x + off) % 10) < 4) g.p[0][x] = 'W';
+    if (((x + off + 5) % 10) < 3) g.p[3][x] = 'W';
+  }
+  return g;
+}
+function buildBubble(big) {
+  return PX.G.rows(big ? ['.WWW.', 'W...W', 'W...W', 'W...W', '.WWW.'] : ['.W.', 'W.W', '.W.']);
+}
+</script>
+
+<script id="game">
+(function () {
+  var G = PX.G, reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var sea = document.getElementById('sea'), startEl = document.getElementById('start'),
+      bubblesEl = document.getElementById('bubbles'), fxl = document.getElementById('fxl'),
+      bgC = document.getElementById('bg'), waveC = document.getElementById('wave'), floatC = document.getElementById('float'),
+      frontC = document.getElementById('frontc'), bucketB = document.getElementById('bucketb'), bucketF = document.getElementById('bucketf'),
+      platesEl = document.getElementById('plates'), flyl = document.getElementById('flyl'),
+      scoreC = document.getElementById('score'), rodC = document.getElementById('rod'),
+      muteBtn = document.getElementById('mute'), lvlRow = document.getElementById('lvlrow');
+  var bucketGrid = buildBucket(), S = 5, Lw = 0, Lh = 0, floatPos = { x: 0, y: 0 }, frame = 0;
+  var max = 10, score = 0, shown = 0, round = null, fishes = [], remaining = 0, ending = false, muted = false, ctx = null;
+  var fxs = [], bubbles = [];
+  var fishCache = {}, geomCache = [], swim = null, swimG = [], swimF = [];
+
+  // ---- 音效（Web Audio 合成，首次觸碰才建立）----
+  function ensureAudio() {
+    if (!ctx) { try { var A = window.AudioContext || window.webkitAudioContext; if (A) ctx = new A(); } catch (e) {} }
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+  }
+  function tone(freq, t0, dur, type, vol, freqEnd) {
+    if (!ctx || muted) return;
+    var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + t0;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (freqEnd) o.frequency.linearRampToValueAtTime(freqEnd, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function sndCatch() { tone(523, 0, .12, 'triangle', .3); tone(659, .1, .12, 'triangle', .3); tone(784, .2, .22, 'triangle', .3); }
+  function sndBig() { tone(330, 0, .25, 'sine', .22, 220); }
+  function sndWin() { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * .13, .25, 'triangle', .3); }); }
+
+  // ---- 版面（邏輯像素座標；每次視窗改變重算整數倍率 S）----
+  function snap(v) { return Math.round(v) * S; }
+  function seaH() { return Lh - SKYH; }                       // 水區高（邏輯像素）
+  function drawWorld() {
+    var w = buildWorld(Lw, Lh);
+    G.paint(bgC, w.g); bgC.className = 'px abs';
+    floatPos = { x: w.floatX, y: w.floatY };
+    G.paint(frontC, buildFront(Lw, Lh));
+    setFloat();
+  }
+  function setFloat() {
+    floatC.style.transform = 'translate(' + (floatPos.x * S) + 'px,' + ((floatPos.y + frame) * S) + 'px)';
+  }
+  function drawWave() { G.paint(waveC, buildWave(Lw, frame)); waveC.className = 'px abs'; }
+  function layout() {
+    S = PX.pickScale(5, 190, 140);
+    Lw = Math.ceil(window.innerWidth / S); Lh = Math.ceil(window.innerHeight / S);
+    document.documentElement.style.setProperty('--sky', SKYH);
+    drawWorld(); drawWave();
+    G.paint(floatC, G.floatSprite()); floatC.className = 'px abs'; setFloat();
+    G.paint(bucketB, buildBucket()); G.paint(bucketF, buildBucketFront());
+    if (round) planSwim();
+    drawScore(); if (round) drawRod(); else rodC.style.display = 'none';
+  }
+
+  // ---- HUD ----
+  function drawIcons() {
+    G.paint(document.querySelector('#home canvas'), G.button(G.iconHome(), 'Y', 2, 2));
+    G.paint(document.querySelector('#menu canvas'), G.button(G.iconLevel(), 'G', 2, 2));
+    drawMute();
+  }
+  function drawMute() { G.paint(document.querySelector('#mute canvas'), G.button(G.iconSpeaker(muted), muted ? 'M' : 'V', 2, 2)); }
+  function drawRod() {
+    var plate = G.numberPlate(String(round.rod), 2, 'W', 'K', 3, 3), icon = G.rodSprite(16, 16, 8);
+    var inner = G.make(icon.w + 3 + plate.w, Math.max(icon.h, plate.h));
+    G.blit(inner, icon, 0, Math.floor((inner.h - icon.h) / 2));
+    G.blit(inner, plate, icon.w + 3, Math.floor((inner.h - plate.h) / 2));
+    var panel = G.button(inner, 'O', 3, 2);
+    G.paint(rodC, panel); rodC.style.display = '';
+    rodC.style.left = (Math.floor((Lw - panel.w) / 2) * S) + 'px';
+  }
+  function drawScore() {
+    var plate = G.numberPlate(String(shown), 2, 'W', 'K', 3, 2), icon = G.iconFish();
+    var inner = G.make(icon.w + 3 + plate.w, Math.max(icon.h, plate.h));
+    G.blit(inner, icon, 0, Math.floor((inner.h - icon.h) / 2));
+    G.blit(inner, plate, icon.w + 3, Math.floor((inner.h - plate.h) / 2));
+    G.paint(scoreC, G.button(inner, 'C', 2, 2));
+  }
+
+  // ---- 魚 ----
+  function fishGrid(type, cw) {
+    var k = type + '_' + cw;
+    return fishCache[k] || (fishCache[k] = buildFishSheet(type, cw));   // 精靈表（所有幀橫排）
+  }
+  function geomOf(sp) { return geomCache[sp] || (geomCache[sp] = Swim.prep(creatureGeom(sp))); }
+  // 排整局的游動（牌帶／同向不重疊的相位）：出題時與視窗改變時對「還沒釣起」的魚重排；邏輯全在 shared/swim.js
+  function planSwim() {
+    var act = fishes.filter(function (f) { return !f.caught; });
+    swimG = act.map(function (f) { return f.g; }); swimF = act;
+    swim = Swim.init(swimG, Math.random, { Lw: Lw, Lh: Lh, speed: reduce ? .5 : 1, reduce: reduce });
+    act.forEach(function (f, i) { f.li = i; });
+  }
+  // 釣起的魚：從游動模擬移出（其餘魚的狀態不變）
+  function leaveSwim(f) {
+    var i = swimF.indexOf(f); if (i < 0) return;
+    swim = Swim.remove(swim, i); swimF.splice(i, 1); swimG.splice(i, 1);
+    swimF.forEach(function (x, k) { x.li = k; });
+  }
+  // pick = {sp 物種, cw 配色}，由 pickCreatures 抽出，與數字 n 無關
+  function spawnFish(n, i, pick) {
+    var el = document.createElement('div'), sp = CREATURES[pick.sp];
+    el.className = 'fish';
+    el.style.width = 'calc(var(--s) * ' + sp.w + ')'; el.style.height = 'calc(var(--s) * ' + sp.h + ')';
+    var sheetC = G.toCanvas(fishGrid(pick.sp, pick.cw)), body = document.createElement('div');   // body = 裁切框（朝左時鏡射它）
+    body.className = 'clip'; body.appendChild(sheetC);
+    if (!reduce) {                                // reduced-motion：停在第 0 幀；否則每隻隨機起始相位、幀率 ±15%，由 CSS 動畫驅動（沒有 JS 計時器）
+      var dur = sp.frames / (sp.fps * (0.85 + Math.random() * 0.3));
+      sheetC.style.setProperty('--sw', 'calc(var(--s) * ' + (sp.w * sp.frames) + ')');
+      sheetC.style.animation = 'swim ' + dur.toFixed(3) + 's steps(' + sp.frames + ') infinite';
+      sheetC.style.animationDelay = (-Math.random() * dur).toFixed(3) + 's';
+    }
+    var inner = document.createElement('div'); inner.className = 'inner';
+    inner.appendChild(body); el.appendChild(inner);
+    var pel = document.createElement('div'); pel.className = 'fish';          // 數字牌：獨立圖層，畫在所有魚身之上
+    pel.style.width = 'calc(var(--s) * 21)'; pel.style.height = 'calc(var(--s) * 11)';
+    var pin = document.createElement('div'); pin.className = 'inner'; pin.appendChild(G.toCanvas(buildPlateSprite(n))); pel.appendChild(pin);
+    var f = { el: el, pel: pel, n: n, body: body, sp: pick.sp, cw: pick.cw, g: geomOf(pick.sp), w: sp.w, h: sp.h, caught: false, li: 0, st: null, last: false };
+    sea.appendChild(el); platesEl.appendChild(pel); fishes.push(f);
+  }
+  function place(f) {
+    var st = Swim.pose(swim, swimG, f.li);          // 整數格；水母 ±1 格整數浮動，reduced-motion 不浮動
+    if (!f.st || f.st.flip !== st.flip) f.body.classList.toggle('flip', st.flip);   // 朝向改變才動 DOM（翻面時數字層不鏡射，牌位置依朝向對齊）
+    f.st = st;
+    f.el.style.transform = 'translate(' + (st.x * S) + 'px,' + (st.y * S) + 'px)';
+    f.pel.style.transform = 'translate(' + (st.px * S) + 'px,' + (st.py * S) + 'px)';
+  }
+
+  function newRound() {
+    ending = false;
+    sea.innerHTML = ''; platesEl.innerHTML = ''; flyl.innerHTML = ''; fishes = []; swim = null; swimF = []; swimG = [];
+    round = makeRound(1, max);
+    drawRod();
+    remaining = round.fish.filter(function (n) { return canCatch(round.rod, n); }).length;
+    var picks = pickCreatures(round.fish.length);     // 每隻不同物種、主體色盡量分散；與數字無關
+    round.fish.forEach(function (n, i) { spawnFish(n, i, picks[i]); });
+    planSwim(); fishes.forEach(place);
+  }
+
+  // 點擊：先看牌、再看最上面有像素的魚（見 Swim.hit）；不用整個畫格當點擊區
+  sea.addEventListener('pointerdown', function (e) {
+    e.preventDefault(); ensureAudio();
+    if (!round || !swim || ending) return;
+    var sr = sea.getBoundingClientRect(), X = (e.clientX - sr.left) / S, Y = (e.clientY - sr.top) / S;
+    var act = fishes.filter(function (f) { return !f.caught && f.st; });
+    var i = Swim.hit(act.map(function (f) { return { g: f.g, x: f.st.x, y: f.st.y, flip: f.st.flip }; }), X, Y, Math.ceil(80 / S));
+    if (i >= 0) onTap(act[i]);
+  });
+  function shake(f) {
+    sndBig();
+    [f.el, f.pel].forEach(function (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); });
+  }
+  function onTap(f) {
+    if (f.caught || ending) return;
+    if (canCatch(round.rod, f.n)) {               // 嚴格小於：釣起來，開始飛向桶子（立刻不可再點、不再參與游動）
+      f.caught = true; leaveSwim(f); sndCatch(); score++; remaining--;
+      f.last = remaining === 0; if (f.last) ending = true;   // 最後一隻：等它落入桶子再慶祝
+      startDrop(f);
+    } else shake(f);                              // 太大：抖一下 + 嗶，不扣分
+  }
+
+  // ---- 釣起：魚沿弧線飛向桶口、逐階段縮小、掉進桶子（被前層遮住）----
+  var DROP_T = 0.9, DROP_RED = 0.25;
+  function startDrop(f) {
+    var st = f.st, stages = buildDropStages(f.sp, f.cw, f.n, st.flip), cvs = stages.map(function (g) { var c = G.toCanvas(g); c.style.display = 'none'; flyl.appendChild(c); return c; });
+    f.fl = { stages: stages, cvs: cvs, t: 0, cur: -1, sx: st.x + f.w / 2, sy: SKYH + st.y + f.h / 2 };
+    f.el.style.display = 'none'; f.pel.style.display = 'none';
+  }
+  function stepDrop(f, dt) {
+    var d = f.fl, br = bucketB.getBoundingClientRect();
+    d.t += dt / (reduce ? DROP_RED : DROP_T);
+    var k = Math.min(1, d.t), stage = k < .25 ? 0 : k < .5 ? 1 : k < .72 ? 2 : 3, bx = br.left / S, by = br.top / S;
+    var mx = bx + bucketGrid.w / 2, my = by + BUCKET_FRONT_ROW - 8, g = d.stages[reduce ? 3 : stage], cx, cy;
+    if (reduce) { stage = 3; g = d.stages[3]; cx = mx; cy = my; }
+    else if (k < .8) {
+      var u = k / .8, e = u * u * (3 - 2 * u);
+      cx = d.sx + (mx - d.sx) * e; cy = d.sy + (my - d.sy) * e - Math.sin(u * Math.PI) * 16;
+    } else { cx = mx; cy = my; }
+    if (k >= .8 || (reduce && k >= .4)) {                 // 最後一段：垂直落下，直到整隻被前緣遮住
+      var q = reduce ? Math.min(1, (k - .4) / .6) : (k - .8) / .2, endY = by + BUCKET_FRONT_ROW + g.h / 2 + 1;
+      cy = my + (endY - my) * q;
+    }
+    if (d.cur !== stage) { if (d.cur >= 0) d.cvs[d.cur].style.display = 'none'; d.cvs[stage].style.display = ''; d.cur = stage; }
+    d.cvs[stage].style.transform = 'translate(' + Math.round(cx - g.w / 2) * S + 'px,' + Math.round(cy - g.h / 2) * S + 'px)';
+    if (k >= 1) landed(f);
+  }
+  function landed(f) {
+    f.done = true; f.fl.cvs.forEach(function (c) { c.remove(); });
+    shown++; drawScore();                                  // 分數在落入桶子的瞬間才 +1
+    [bucketB, bucketF].forEach(function (el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); });
+    if (f.last) setTimeout(celebrate, 250);                // 最後一隻落入後才慶祝
+  }
+
+  // ---- 慶祝：像素星星／火花／煙火 ----
+  var FX_GRIDS = null;
+  function celebrate() {
+    sndWin();
+    if (!reduce) {
+      if (!FX_GRIDS) FX_GRIDS = [G.star(), G.spark(), G.burst()];
+      var cx = Lw / 2, cy = Lh / 2;
+      for (var i = 0; i < 18; i++) {
+        var kind = i % 3, gr = FX_GRIDS[kind], el = G.toCanvas(gr), a = Math.random() * 6.283, sp = 14 + Math.random() * 26;
+        var p = { el: el, w: gr.w, h: gr.h, kind: kind, t: -Math.random() * (kind === 2 ? 0.6 : 0.1), life: 1.7 };
+        if (kind === 2) { p.x = 10 + Math.random() * (Lw - 30); p.y = 8 + Math.random() * (Lh * 0.6); p.vx = 0; p.vy = 0; }
+        else { p.x = cx - gr.w / 2; p.y = cy - gr.h / 2; p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp - 18; }
+        el.style.visibility = 'hidden'; fxl.appendChild(el); fxs.push(p);
+      }
+    }
+    setTimeout(newRound, reduce ? 800 : 2000);
+  }
+
+  // ---- 氣泡 ----
+  function initBubbles() {
+    var grids = [buildBubble(true), buildBubble(false)];
+    for (var i = 0; i < 9; i++) {
+      var el = G.toCanvas(grids[i % 2]); el.style.position = 'absolute'; el.style.left = '0'; el.style.top = '0';
+      bubblesEl.appendChild(el);
+      bubbles.push({ el: el, x: Math.random() * 180, y: Math.random() * 100, vy: 5 + Math.random() * 6, ph: Math.random() * 6 });
+    }
+  }
+  function moveBubble(b) { b.el.style.transform = 'translate(' + snap(b.x + (reduce ? 0 : Math.sin(b.ph) * 1.5)) + 'px,' + snap(b.y) + 'px)'; }
+
+  // ---- 動畫迴圈 ----
+  var last = 0;
+  function tick(t) {
+    var dt = Math.min(.05, (t - last) / 1000); last = t;
+    var i;
+    if (swim && swimF.length) swim = Swim.step(swim, swimG, dt, Math.random);
+    for (i = 0; i < fishes.length; i++) {
+      var f = fishes[i];
+      if (f.caught) { if (!f.done && f.fl) stepDrop(f, dt); continue; }
+      if (swim) place(f);
+    }
+    for (i = 0; i < bubbles.length; i++) {
+      var b = bubbles[i];
+      if (!reduce) {
+        b.y -= b.vy * dt; b.ph += dt * 2;
+        if (b.y < -6) { b.y = seaH() - SANDH - 4; b.x = Math.random() * Lw; }
+      } else if (b.y > seaH()) b.y = Math.random() * 100;
+      if (b.x > Lw) b.x = Math.random() * Lw;
+      moveBubble(b);
+    }
+    for (i = fxs.length - 1; i >= 0; i--) {
+      var p = fxs[i]; p.t += dt;
+      if (p.t >= p.life) { p.el.remove(); fxs.splice(i, 1); continue; }
+      if (p.t < 0) continue;
+      if (p.kind !== 2) { p.vy += 30 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+      p.el.style.visibility = (p.t < p.life - 0.5 || Math.floor(p.t * 10) % 2 === 0) ? 'visible' : 'hidden';
+      p.el.style.transform = 'translate(' + snap(p.x) + 'px,' + snap(p.y) + 'px)';
+    }
+    requestAnimationFrame(tick);
+  }
+  // 水面波紋／浮標：2 幀來回（reduced-motion 時不動）
+  if (!reduce) setInterval(function () { frame = 1 - frame; drawWave(); setFloat(); }, 520);
+
+  // ---- UI ----
+  function buildLevels() {
+    lvlRow.innerHTML = '';
+    var defs = [[10, 'G'], [20, 'C'], [50, 'Y'], [100, 'P']];
+    defs.forEach(function (d) {
+      var btn = G.button(G.textGrid('1-' + d[0], 'K', 2), d[1], 4, 3);
+      var g = G.make(btn.w, btn.h + 12);
+      G.blit(g, btn, 0, 12);
+      if (d[0] === max) G.blit(g, G.star(), Math.floor((btn.w - 11) / 2), 0);   // 預選上次難度：頭上放一顆星
+      var b = document.createElement('button'); b.className = 'lvl'; b.setAttribute('data-max', d[0]);
+      b.appendChild(G.toCanvas(g));
+      b.addEventListener('pointerdown', function (e) {
+        e.preventDefault(); ensureAudio();
+        max = d[0];
+        try { localStorage.setItem('fishingMax', max); } catch (x) {}
+        startEl.classList.add('hidden'); score = 0; shown = 0; drawScore(); newRound();
+      });
+      lvlRow.appendChild(b);
+    });
+  }
+  function drawHero() {
+    var hero = G.make(72, 36);
+    G.blit(hero, G.rodSprite(22, 22, 12), 0, 6);
+    G.blit(hero, G.floatSprite(), 0, 6 + 2 + 12 - 1);
+    G.blit(hero, buildFish(0, 0), 26, 4);   // 首頁大圖固定放圓魚
+    G.blit(hero, buildBubble(true), 66, 2); G.blit(hero, buildBubble(false), 62, 12);
+    G.paint(document.getElementById('hero'), hero);
+  }
+  muteBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); ensureAudio(); muted = !muted; drawMute(); });
+  document.getElementById('menu').addEventListener('pointerdown', function (e) { e.preventDefault(); buildLevels(); startEl.classList.remove('hidden'); });
+  try { var m = +localStorage.getItem('fishingMax'); if ([10, 20, 50, 100].indexOf(m) >= 0) max = m; } catch (x) {}
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); });
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  window.addEventListener('resize', layout);
+  drawIcons(); layout(); initBubbles(); drawHero(); buildLevels();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

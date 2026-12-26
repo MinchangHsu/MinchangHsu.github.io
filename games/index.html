@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>遊戲樂園</title>
+<style>
+  :root { --s: 5px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    height: 100dvh; position: relative; background: var(--pal-A, #cdeff2);
+    font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    touch-action: manipulation;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .px { display: block; image-rendering: crisp-edges; image-rendering: pixelated;
+        width: calc(var(--w) * var(--s)); height: calc(var(--h) * var(--s)); }
+  #bg { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
+  h1 { position: relative; z-index: 1; margin: 0 0 calc(var(--s) * 4); font-size: 0; }
+  .grid {
+    position: relative; z-index: 1;
+    display: grid; gap: calc(var(--s) * 5); padding: 0 calc(var(--s) * 6);
+    grid-template-columns: repeat(auto-fit, minmax(280px, 340px));
+    justify-content: center; width: 100%;
+  }
+  .card {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 240px; min-width: 96px; padding: calc(var(--s) * 3);
+    background: var(--pal-W, #f7fbfc); border: var(--s) solid var(--pal-K, #1d2b3a); border-radius: 0;
+    box-shadow: 0 calc(var(--s) * 2) 0 var(--pal-K, #1d2b3a);
+    text-decoration: none; color: var(--pal-K, #1d2b3a);
+  }
+  .card:active { transform: translateY(calc(var(--s) * 2)); box-shadow: 0 0 0 var(--pal-K, #1d2b3a); }
+  .card .title { font-size: 40px; font-weight: bold; margin-top: calc(var(--s) * 2); }
+  .card rt { font-size: 18px; font-weight: normal; }
+</style>
+</head>
+<body>
+<canvas id="bg" class="px"></canvas>
+<h1 aria-label="遊戲樂園"><canvas id="logo" class="px"></canvas></h1>
+<div class="grid">
+  <!-- 釣魚比大小 -->
+  <a class="card" href="fishing/index.html">
+    <canvas class="px icon" data-icon="fishing"></canvas>
+    <span class="title"><ruby>釣<rt>ㄉㄧㄠˋ</rt></ruby><ruby>魚<rt>ㄩˊ</rt></ruby><ruby>比<rt>ㄅㄧˇ</rt></ruby><ruby>大<rt>ㄉㄚˋ</rt></ruby><ruby>小<rt>ㄒㄧㄠˇ</rt></ruby></span>
+  </a>
+  <!-- ★ 新增遊戲：複製上面整個 <a class="card"> 區塊貼在這裡，改 href、標題；圖示在下方 ICONS 加一個函式，再把 data-icon 指到它 -->
+</div>
+<script src="shared/pixel.js"></script>
+<script>
+(function () {
+  var G = PX.G;
+  // 卡片圖示（每個遊戲一個函式，回傳格子）
+  var ICONS = {
+    fishing: function () {
+      var g = G.panel(44, 26, 'C', 0, false);
+      G.rect(g, 1, 17, 42, 1, 'B'); G.rect(g, 1, 18, 42, 7, 'B');   // 水下深色帶
+      G.blit(g, G.rodSprite(16, 16, 9), 3, 4);
+      G.blit(g, G.floatSprite(), 3, 14);
+      G.blit(g, G.iconFish(), 20, 6);
+      G.blit(g, G.rows(['.WWW.', 'W...W', 'W...W', 'W...W', '.WWW.']), 36, 4);
+      G.blit(g, G.rows(['.W.', 'W.W', '.W.']), 40, 14);
+      return g;
+    }
+  };
+  function draw() {
+    var S = PX.pickScale(4, 200, 130);
+    var Lw = Math.ceil(window.innerWidth / S), Lh = Math.ceil(window.innerHeight / S);
+    G.paint(document.getElementById('bg'), G.bg(Lw, Lh, Lh - 26, 10, 3, 4));
+    G.paint(document.getElementById('logo'), G.iconGamepad());
+    Array.prototype.forEach.call(document.querySelectorAll('canvas[data-icon]'), function (c) {
+      G.paint(c, ICONS[c.getAttribute('data-icon')]()); c.className = 'px icon';
+    });
+  }
+  window.addEventListener('resize', draw);
+  draw();
+})();
+</script>
+</body>
+</html>
