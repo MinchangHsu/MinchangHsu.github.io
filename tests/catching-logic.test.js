@@ -21,6 +21,7 @@ function mulberry32(a) {
 
 const L = new Function(extract('logic') + '\nreturn { CATCH, makeRound, catchResult, isCaught: typeof isCaught === "function" ? isCaught : null };')();
 const { CATCH, makeRound, catchResult } = L;
+const L2 = new Function(extract('logic') + '\nreturn { nextStreak: typeof nextStreak === "function" ? nextStreak : null, fxLevelFor: typeof fxLevelFor === "function" ? fxLevelFor : null };')();
 
 // makeRound：基本形狀
 {
@@ -91,6 +92,29 @@ assert.strictEqual(catchResult(5, 4, 6, 8), 'playing');
   // 兩位數字牌必須放得進杯寬
   assert.ok(S.buildCup(20).back.w >= 28, 'cup wide enough for plate');
   [0, 1, 2].forEach((i) => assert.ok(filled(S.buildCupBroken(i)) > 0, 'broken frame ' + i));
+}
+
+// 連勝與煙火等級（比照 fishing：連續過關越多煙火越大，上限 5 級）
+{
+  const { nextStreak, fxLevelFor } = L2;
+  assert.ok(nextStreak && fxLevelFor, 'streak helpers defined');
+  assert.strictEqual(nextStreak(0, 'win'), 1);
+  assert.strictEqual(nextStreak(4, 'win'), 5);
+  assert.strictEqual(nextStreak(4, 'break'), 0);
+  assert.strictEqual(nextStreak(4, 'short'), 0);
+  assert.strictEqual(fxLevelFor(1), 1);
+  assert.strictEqual(fxLevelFor(5), 5);
+  assert.strictEqual(fxLevelFor(9), 5, 'capped at 5');
+}
+// shared/fx.js：煙火粒子
+{
+  const PX = new Function(fs.readFileSync(path.join(__dirname, '../games/shared/pixel.js'), 'utf8') + '\nreturn PX;')();
+  const F = new Function('PX', fs.readFileSync(path.join(__dirname, '../games/shared/fx.js'), 'utf8') + '\nreturn { FX_LEVELS, fxPieces, fxPos };')(PX);
+  assert.strictEqual(F.FX_LEVELS.length, 5);
+  assert.strictEqual(F.fxPieces(1, Math.random, 160, 100).length, 18, 'level 1 = 18 pieces');
+  assert.ok(F.fxPieces(5, Math.random, 160, 100).length > F.fxPieces(2, Math.random, 160, 100).length);
+  const pos = F.fxPos(F.fxPieces(3, Math.random, 160, 100)[0], 0.5);
+  assert.ok(isFinite(pos.x) && isFinite(pos.y));
 }
 
 console.log('ok');

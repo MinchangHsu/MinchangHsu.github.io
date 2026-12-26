@@ -31,6 +31,8 @@
   .btn:active { transform: translateY(calc(var(--s) * 2)); }
   #bar { position: absolute; top: calc(var(--s) * 2); left: calc(var(--s) * 2); right: calc(var(--s) * 2); z-index: 20; display: flex; gap: calc(var(--s) * 2); }
   #bar .sp { flex: 1; }
+  #fxl { position: absolute; inset: 0; z-index: 25; pointer-events: none; overflow: hidden; }
+  #fxl canvas { position: absolute; left: 0; top: 0; }
   #result { position: absolute; left: 0; right: 0; top: 22%; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 3); }
   #stars { display: flex; gap: calc(var(--s) * 2); }
   #start {
@@ -57,6 +59,7 @@
   <span class="sp"></span>
   <button id="mute" class="btn" aria-label="sound"><canvas class="px"></canvas></button>
 </div>
+<div id="fxl"></div>
 <div id="result" class="hidden">
   <div id="stars"></div>
   <button id="again" class="btn" aria-label="again"><canvas class="px"></canvas></button>
@@ -67,6 +70,7 @@
 </div>
 
 <script src="../shared/pixel.js"></script>
+<script src="../shared/fx.js"></script>
 
 <script id="logic">
 // ===== 出題邏輯（純函式，不碰 DOM）=====
@@ -106,6 +110,10 @@ function catchResult(n, caught, fallen, total) {
   if (fallen === total) return caught === n ? 'win' : 'short';
   return 'playing';
 }
+
+// 連續過關數：過關 +1，失敗歸零；煙火等級 = 連勝數，1~5 級（比照釣魚比大小）
+function nextStreak(streak, result) { return result === 'win' ? streak + 1 : 0; }
+function fxLevelFor(streak) { return Math.max(1, Math.min(5, streak)); }
 </script>
 
 <script id="sprites">
@@ -200,14 +208,14 @@ function iconNext() {
 (function () {
   var G = PX.G, GROUND_H = 8;
   var $ = function (id) { return document.getElementById(id); };
-  var bgC = $('bg'), cupbC = $('cupb'), cupfC = $('cupf'), cupxC = $('cupx'), ballsEl = $('balls'), cupballsEl = $('cupballs'),
+  var bgC = $('bg'), cupbC = $('cupb'), cupfC = $('cupf'), cupxC = $('cupx'), ballsEl = $('balls'), fxl = $('fxl'), cupballsEl = $('cupballs'),
       fieldEl = $('field'), startEl = $('start'), lvlRow = $('lvlrow'), resultEl = $('result'), starsEl = $('stars'),
       againBtn = $('again'), muteBtn = $('mute');
   var S = 5, Lw = 0, Lh = 0, W = 0;
   var max = 10, muted = false, ctx = null;
   var fast = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var T = function (ms) { return fast ? ms * 0.4 : ms; };
-  var roundId = 0, round = null, phase = 'idle', startAt = 0, nextIdx = 0, caught = 0, fallen = 0, falling = [], settled = [];
+  var streak = 0, fxs = [], roundId = 0, round = null, phase = 'idle', startAt = 0, nextIdx = 0, caught = 0, fallen = 0, falling = [], settled = [];
   var cupX = 0.5, keys = { l: false, r: false }, lastNow = 0, shakeUntil = 0, endResult = '';
   var ballG = buildBall(), ballWin = null;
 
@@ -228,7 +236,6 @@ function iconNext() {
   var sfx = {
     catch: function () { tone(660, 0, 0.08, 'square', 0.06); tone(880, 0.07, 0.1, 'square', 0.06); },
     break: function () { tone(500, 0, 0.35, 'sawtooth', 0.08, 80); tone(120, 0, 0.3, 'square', 0.06, 40); },
-    win: function () { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.12, 0.16, 'square', 0.06); }); },
     short: function () { tone(330, 0, 0.18, 'triangle', 0.08); tone(262, 0.18, 0.28, 'triangle', 0.08); }
   };
 
@@ -270,9 +277,33 @@ function iconNext() {
   function clearBalls() {
     ballsEl.innerHTML = ''; cupballsEl.innerHTML = ''; falling = []; settled = [];
   }
+  function clearFx() { fxs.forEach(function (q) { q.el.remove(); }); fxs = []; }
+  // ---- 煙火（共用 shared/fx.js）：連勝越多越大，座標為邏輯格，顯示時乘 S ----
+  var ARP = [523, 659, 784, 1047, 1319, 1568, 2093, 2637];
+  function celebrate() {
+    var level = fxLevelFor(streak), defs = fxPieces(level, Math.random, Lw, Lh);
+    for (var i = 0; i < FX_LEVELS[level - 1].notes; i++) tone(ARP[i], i * 0.13, 0.25, 'triangle', 0.06);
+    defs.forEach(function (p) {
+      p.el = G.toCanvas(p.g); p.el.style.visibility = 'hidden'; fxl.appendChild(p.el);
+      if (fast) p.life = 1.0;
+      fxs.push(p);
+    });
+  }
+  function stepFx(dt) {
+    for (var i = fxs.length - 1; i >= 0; i--) {
+      var p = fxs[i]; p.t += dt;
+      if (p.t >= p.life) { p.el.remove(); fxs.splice(i, 1); continue; }
+      if (p.t < 0) continue;
+      var tt = p.t;
+      if (fast && p.kind !== 2) tt = p.t < 0.45 ? 0.3 : 0.9;                    // reduced-motion：只顯示靜止畫面，不飛
+      var pos = fxPos(p, tt);
+      p.el.style.visibility = (fast || p.t < p.life - 0.5 || Math.floor(p.t * 10) % 2 === 0) ? 'visible' : 'hidden';
+      p.el.style.transform = 'translate(' + Math.round(pos.x) * S + 'px,' + Math.round(pos.y) * S + 'px)';
+    }
+  }
   function later(fn, ms) { var id = roundId; setTimeout(function () { if (id === roundId) fn(); }, ms); }   // 換回合後舊計時器作廢
   function newRound() {
-    roundId++; clearBalls();
+    roundId++; clearBalls(); clearFx();
     round = makeRound(max);
     caught = 0; fallen = 0; nextIdx = 0; endResult = ''; shakeUntil = 0;
     var cup = buildCup(round.n);
@@ -297,7 +328,7 @@ function iconNext() {
   }
   function finish(kind) {
     if (phase === 'end') return;             // 防重複結算
-    phase = 'end'; endResult = kind;
+    phase = 'end'; endResult = kind; streak = nextStreak(streak, kind);
     ballsEl.innerHTML = ''; falling = [];
     if (kind === 'break') {
       sfx.break();
@@ -311,7 +342,7 @@ function iconNext() {
       }, T(360));
       later(function () { showResult('break'); }, T(1100));
     } else if (kind === 'win') {
-      sfx.win(); showResult('win');
+      celebrate(); showResult('win');
     } else {
       sfx.short(); shakeUntil = performance.now() + T(500);
       later(function () { showResult('short'); }, T(600));
@@ -343,6 +374,7 @@ function iconNext() {
         b.el.style.transform = 'translate(' + (b.x * W - BALL * S / 2) + 'px,' + y + 'px)';
       }
     }
+    stepFx(dt);
     placeCup(now);
     requestAnimationFrame(tick);
   }
@@ -360,7 +392,7 @@ function iconNext() {
   window.addEventListener('blur', function () { keys.l = keys.r = false; });
   againBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); ensureAudio(); newRound(); });
   muteBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); ensureAudio(); muted = !muted; drawMute(); });
-  $('menu').addEventListener('pointerdown', function (e) { e.preventDefault(); phase = 'idle'; roundId++; resultEl.classList.add('hidden'); buildLevels(); startEl.classList.remove('hidden'); });
+  $('menu').addEventListener('pointerdown', function (e) { e.preventDefault(); phase = 'idle'; roundId++; streak = 0; clearFx(); resultEl.classList.add('hidden'); buildLevels(); startEl.classList.remove('hidden'); });
 
   // ---- 開始畫面 ----
   function buildLevels() {
