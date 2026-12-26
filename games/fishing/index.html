@@ -40,7 +40,10 @@
   #flyl canvas { position: absolute; left: 0; top: 0; }
   .bump { animation: bump .2s steps(2); }
   @keyframes bump { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(var(--s)) } }
-  #score { position: absolute; z-index: 12; right: calc(var(--s) * 34); bottom: calc(var(--s) * 4); pointer-events: none; }
+  #lives { position: absolute; top: calc(var(--s) * 2); z-index: 10; pointer-events: none; }
+  #over { position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--s) * 5); }
+  #over .row { display: flex; gap: calc(var(--s) * 5); align-items: center; }
+  #over a { display: block; }
   .fish { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; } /* 寬高由 JS 依物種畫格設定 */
   .fish .inner { position: absolute; inset: 0; }
   .fish canvas { position: absolute; left: 0; top: 0; }
@@ -78,12 +81,19 @@
 <canvas id="bucketb" class="px"></canvas>
 <div id="flyl"></div>
 <canvas id="bucketf" class="px"></canvas>
-<canvas id="score" class="px"></canvas>
+<canvas id="lives" class="px"></canvas>
 <a id="home" class="btn" href="../index.html" aria-label="home"><canvas class="px"></canvas></a>
 <button id="menu" class="btn" aria-label="level"><canvas class="px"></canvas></button>
 <canvas id="rod" class="px"></canvas>
 <button id="mute" class="btn" aria-label="sound"><canvas class="px"></canvas></button>
 <div id="fxl"></div>
+<div id="over" class="hidden">
+  <canvas id="overp" class="px"></canvas>
+  <div class="row">
+    <button id="replay" class="lvl" aria-label="replay"><canvas id="replayc" class="px"></canvas></button>
+    <a id="overhome" class="lvl" href="../index.html" aria-label="home"><canvas id="overhomec" class="px"></canvas></a>
+  </div>
+</div>
 
 <div id="start">
   <canvas id="hero" class="px"></canvas>
@@ -476,26 +486,36 @@ function buildWeed(h, phase, body, shade) {
   return G.outlined(g, 'K');
 }
 
+// 水桶 42×26（含輪廓）：桶身上的白色分數牌畫在前層。桶口在第 4～5 列；桶身往下略微收窄，橘身＋兩道黃條紋，右側一格較暗
+var BUCKET_W = 42, BUCKET_H = 26;
 function buildBucket() {
-  var G = PX.G, g = G.make(26, 22), x, y;
-  for (y = 4; y < 20; y++) {
-    var l = 2 + Math.floor((y - 4) / 5), r = 23 - Math.floor((y - 4) / 5);
+  var G = PX.G, g = G.make(BUCKET_W - 2, BUCKET_H - 2), x, y, w = g.w;
+  for (y = 4; y < 23; y++) {
+    var k = Math.floor((y - 4) / 7), l = 1 + k, r = w - 2 - k;
     for (x = l; x <= r; x++) g.p[y][x] = (x >= r - 1) ? 'R' : 'O';
-    if (y === 9 || y === 10 || y === 15 || y === 16) for (x = l; x <= r; x++) g.p[y][x] = (x >= r - 1) ? 'O' : 'Y';
+    if (y === 6 || y === 7 || y === 20 || y === 21) for (x = l; x <= r; x++) g.p[y][x] = (x >= r - 1) ? 'O' : 'Y';
   }
-  G.rect(g, 1, 3, 24, 2, 'M'); G.rect(g, 3, 3, 6, 1, 'W');
-  for (x = 4; x <= 21; x++) {
-    var dx = (x - 12.5) / 8.5, yy = Math.round(3 - 3 * Math.sqrt(Math.max(0, 1 - dx * dx)));
+  G.rect(g, 0, 3, w, 2, 'M'); G.rect(g, 3, 3, 8, 1, 'W');
+  for (x = 4; x <= w - 5; x++) {
+    var dx = (x - (w - 1) / 2) / ((w - 8) / 2), yy = Math.round(3 - 3 * Math.sqrt(Math.max(0, 1 - dx * dx)));
     g.p[yy][x] = 'M';
   }
   return G.outlined(g, 'K');
 }
 
-// 桶子前層：只保留第 BUCKET_FRONT_ROW 列（含）以下（前緣＋桶身）；後層 = 整個桶子。魚畫在兩層之間，落入時就被前緣遮住
-var BUCKET_FRONT_ROW = 4;
-function buildBucketFront() {
+// 桶子前層：只保留第 BUCKET_FRONT_ROW 列（含）以下（前緣＋桶身）；後層 = 整個桶子。魚畫在兩層之間，落入時就被前緣遮住。
+// 前層另外畫上白色分數牌（只有數字，置中）；超過 999 顯示 999+
+var BUCKET_FRONT_ROW = 4, PLATE_ROW = 10;
+function buildScorePlate(n) {                    // 只有數字（1 倍字，置中）；牌寬隨字數變（1～3 位數、999+ 最寬 31 格）；999 以上顯示 999+
+  var G = PX.G, str = n > 999 ? '999+' : String(n), t = G.textSize(str, 1), w = t.w + 8, h = 11, g = G.panel(w, h, 'W', 0, false);
+  G.text(g, str, 4, 2, 'K', 1);
+  return g;
+}
+function buildBucketFront(score) {
   var g = buildBucket(), o = PX.G.make(g.w, g.h), y, x;
   for (y = BUCKET_FRONT_ROW; y < g.h; y++) for (x = 0; x < g.w; x++) o.p[y][x] = g.p[y][x];
+  var pl = buildScorePlate(score || 0);
+  PX.G.blit(o, pl, Math.floor((g.w - pl.w) / 2), PLATE_ROW);
   return o;
 }
 
@@ -538,7 +558,8 @@ function buildPier(w) {
 var SKYH = 28, SANDH = 16;
 
 // 整個背景（由遠到近）：天空/雲/水/沙 → 後排水草 → 棧橋 → 釣竿。回傳 {g, floatX, floatY}
-function buildWorld(Lw, Lh) {
+function rodAnchor(Lw) { var rodH = 24; return { x: Math.floor(Lw * 0.7), top: SKYH - 1 - rodH, w: 28, h: rodH }; }
+function buildWorld(Lw, Lh, noRod) {
   var G = PX.G, g = G.bg(Lw, Lh, SKYH, SANDH, 11, 3), r = PX.rng(5), sandTop = Lh - SANDH;
   var x = 4;
   while (x < Lw - 10) {                             // 後排水草（深色，較高）
@@ -549,7 +570,7 @@ function buildWorld(Lw, Lh) {
   var x0 = Math.floor(Lw * 0.7), rodH = 24, rodW = 28;
   G.blit(g, buildPier(Lw - x0 + 6), x0 - 6, SKYH - 3);
   var tipY = SKYH - 1 - rodH + 2, lineLen = (SKYH + 12) - tipY;
-  G.blit(g, G.rodSprite(rodW, rodH, lineLen), x0, SKYH - 1 - rodH);
+  if (!noRod) G.blit(g, G.rodSprite(rodW, rodH, lineLen), x0, SKYH - 1 - rodH);
   return { g: g, floatX: x0 + 2 - 2, floatY: SKYH + 12 - 1 };
 }
 // 前排水草（透明底，蓋在魚之上）
@@ -574,21 +595,109 @@ function buildWave(Lw, frame) {
 function buildBubble(big) {
   return PX.G.rows(big ? ['.WWW.', 'W...W', 'W...W', 'W...W', '.WWW.'] : ['.W.', 'W.W', '.W.']);
 }
+
+// ---- 失誤（生命）圖示：愛心 11×10（含輪廓）；滿 = 紅、空 = 灰 ----
+function buildHeart(full) {
+  var G = PX.G, g = G.rows(['.RR...RR.', 'RRRR.RRRR', 'RRRRRRRRR', 'RRRRRRRRR', '.RRRRRRR.', '..RRRRR..', '...RRR...', '....R....']);
+  if (full) { G.set(g, 1, 1, 'W'); G.set(g, 1, 2, 'W'); }
+  else for (var y = 0; y < g.h; y++) for (var x = 0; x < g.w; x++) if (g.p[y][x] !== '.') g.p[y][x] = 'M';
+  return G.outlined(g, 'K');
+}
+// 剩 n 顆愛心（共 max 顆），放在白色小面板裡
+function buildLives(n, max) {
+  var G = PX.G, h = buildHeart(true), e = buildHeart(false), inner = G.make(max * h.w + (max - 1) * 2, h.h), i;
+  for (i = 0; i < max; i++) G.blit(inner, i < n ? h : e, i * (h.w + 2), 0);
+  return G.button(inner, 'W', 2, 1, 2);
+}
+
+// ---- 遊戲結束：數量面板（小魚 + 大數字）、重玩圖示（圓形箭頭）----
+function buildOverPanel(count) {
+  var G = PX.G, s = count > 999 ? '999+' : String(count), icon = G.iconFish(), t = G.textGrid(s, 'K', 4);
+  var inner = G.make(icon.w * 2 + 6 + t.w, Math.max(icon.h * 2, t.h)), big = scaleNN(icon, icon.w * 2, icon.h * 2);
+  G.blit(inner, big, 0, Math.floor((inner.h - big.h) / 2)); G.blit(inner, t, big.w + 6, Math.floor((inner.h - t.h) / 2));
+  return G.button(inner, 'W', 6, 5, 3);
+}
+function buildReplayIcon() {                      // 圓形箭頭 17×17：圓環留一個缺口，缺口端畫箭頭
+  var G = PX.G, g = G.make(17, 17), x, y, cx = 8, cy = 8;
+  for (y = 0; y < 17; y++) for (x = 0; x < 17; x++) {
+    var dx = x - cx, dy = y - cy, d = Math.sqrt(dx * dx + dy * dy), a = Math.atan2(-dy, dx) * 180 / Math.PI;   // a：0 = 右、90 = 上
+    if (d >= 4.6 && d <= 7.2 && !(a > 20 && a < 80)) g.p[y][x] = 'W';
+  }
+  G.rect(g, 14, 1, 1, 1, 'W'); G.rect(g, 13, 2, 3, 1, 'W'); G.rect(g, 12, 3, 5, 1, 'W'); G.rect(g, 11, 4, 6, 1, 'W'); G.rect(g, 13, 5, 3, 1, 'W');   // 缺口下端的箭頭（尖端朝上）
+  return g;
+}
+
+// ---- 釣竿斷成兩截：只在釣竿左上（含釣線）／右下（握把）切開 ----
+function buildRodPieces(Lw) {
+  var G = PX.G, a = rodAnchor(Lw), lineLen = (SKYH + 12) - (SKYH - 1 - a.h + 2), full = G.rodSprite(a.w, a.h, lineLen), cut = 14, tip = G.make(full.w, full.h), butt = G.make(full.w, full.h), x, y;
+  for (y = 0; y < full.h; y++) for (x = 0; x < full.w; x++) { var c = full.p[y][x]; if (c !== '.') (x <= cut ? tip : butt).p[y][x] = c; }
+  return { tip: tip, butt: butt, x: a.x, y: a.top };
+}
+
+// ---- 煙火（獎勵）：5 級，一律整數格 ----
+// 1 級 = 原本的 18 個星星／火花／爆點（從畫面中心噴出）；2 級起另外加「圓環爆」：n 顆方塊從爆心往外擴散到半徑 R（整數格）
+// R 半徑、n 每次顆數、sz 方塊邊長（格）、cols 色數、bursts 連發次數、notes 上行琶音音數
+var FX_LEVELS = [
+  { R: 0, n: 0, sz: 2, cols: 4, bursts: 0, notes: 4 },
+  { R: 22, n: 24, sz: 2, cols: 5, bursts: 1, notes: 5 },
+  { R: 30, n: 36, sz: 3, cols: 7, bursts: 1, notes: 6 },
+  { R: 38, n: 44, sz: 3, cols: 8, bursts: 2, notes: 7 },
+  { R: 46, n: 56, sz: 4, cols: 9, bursts: 3, notes: 8 }
+];
+var FX_COLS = ['R', 'Y', 'P', 'C', 'W', 'O', 'G', 'V', 'A'];
+var FX_FLY = 0.9;                                    // 圓環爆擴散到最大半徑要的秒數
+function fxDot(c, sz) {                              // 方塊粒子；sz ≥ 3 時左上角一格白色高光
+  var g = PX.G.make(sz, sz); PX.G.rect(g, 0, 0, sz, sz, c); if (sz >= 3 && c !== 'W') PX.G.set(g, 0, 0, 'W'); return g;
+}
+// 產生一次慶祝的所有粒子定義（rnd = 亂數函式）。p.kind：0 星星／1 火花／2 定點爆點（原本的）；3 圓環粒子
+function fxPieces(level, rnd, Lw, Lh) {
+  var L = FX_LEVELS[Math.max(1, Math.min(5, level)) - 1], out = [], i, b, cx = Lw / 2, cy = Lh / 2;
+  var grids = [PX.G.star(), PX.G.spark(), PX.G.burst()];
+  for (i = 0; i < 18; i++) {                         // 原本的 18 個（1 級就只有這些）
+    var kind = i % 3, gr = grids[kind], a = rnd() * 6.283, sp = 14 + rnd() * 26;
+    var p = { kind: kind, g: gr, t: -rnd() * (kind === 2 ? 0.6 : 0.1), life: 1.7 };
+    if (kind === 2) { p.x = 10 + rnd() * (Lw - 30); p.y = 8 + rnd() * (Lh * 0.6); p.vx = 0; p.vy = 0; }
+    else { p.x = cx - gr.w / 2; p.y = cy - gr.h / 2; p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp - 18; }
+    out.push(p);
+  }
+  for (b = 0; b < L.bursts; b++) {                   // 圓環爆（2 級起）：每發的爆心在畫面上半部隨機，連發間隔 0.35 秒
+    var bx = Lw * (0.28 + 0.44 * rnd()), by = Lh * (0.2 + 0.24 * rnd());
+    for (i = 0; i < L.n; i++) {
+      var ang = (i + rnd() * 0.5) / L.n * 6.283, c = FX_COLS[(i + b) % L.cols];
+      out.push({ kind: 3, g: fxDot(c, L.sz), cx: bx, cy: by, ux: Math.cos(ang), uy: Math.sin(ang), R: L.R * (i % 2 ? 1 : 0.72), t: -b * 0.35, life: 1.5, c: c });
+    }
+  }
+  return out;
+}
+// 粒子在 t 秒的位置（左上角，整數前的實數）。圓環粒子：往外減速擴散 + 一點點重力
+function fxPos(p, t) {
+  if (p.kind === 3) {
+    var u = Math.max(0, Math.min(1, t / FX_FLY)), e = 1 - (1 - u) * (1 - u), w = p.g.w;
+    return { x: p.cx + p.ux * p.R * e - w / 2, y: p.cy + p.uy * p.R * e + 8 * t * t - w / 2 };
+  }
+  if (p.kind === 2) return { x: p.x, y: p.y };
+  var vy = p.vy + 30 * t;                            // 與舊版逐格積分等價的解析式：x = x0 + vx t，y = y0 + vy0 t + 15 t²
+  return { x: p.x + p.vx * t, y: p.y + p.vy * t + 15 * t * t };
+}
 </script>
 
 <script id="game">
 (function () {
+  var MAX_MISTAKES = 3;                                  // 一局最多可以按錯幾次（愛心數）；用完就遊戲結束
   var G = PX.G, reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var sea = document.getElementById('sea'), startEl = document.getElementById('start'),
       bubblesEl = document.getElementById('bubbles'), fxl = document.getElementById('fxl'),
       bgC = document.getElementById('bg'), waveC = document.getElementById('wave'), floatC = document.getElementById('float'),
       frontC = document.getElementById('frontc'), bucketB = document.getElementById('bucketb'), bucketF = document.getElementById('bucketf'),
       platesEl = document.getElementById('plates'), flyl = document.getElementById('flyl'),
-      scoreC = document.getElementById('score'), rodC = document.getElementById('rod'),
+      livesC = document.getElementById('lives'), rodC = document.getElementById('rod'),
+      overEl = document.getElementById('over'), overP = document.getElementById('overp'), replayBtn = document.getElementById('replay'),
       muteBtn = document.getElementById('mute'), lvlRow = document.getElementById('lvlrow');
   var bucketGrid = buildBucket(), S = 5, Lw = 0, Lh = 0, floatPos = { x: 0, y: 0 }, frame = 0;
   var max = 10, score = 0, shown = 0, round = null, fishes = [], remaining = 0, ending = false, muted = false, ctx = null;
-  var fxs = [], bubbles = [];
+  var fxs = [], bubbles = [], pieces = [], timers = [];
+  var celebEnd = 0, FX_PAUSE = 0.3;
+  var lives = MAX_MISTAKES, cleared = 0, over = false, overReady = false, rodBroken = false, clock = 0, coolUntil = 0, token = 0;
   var fishCache = {}, geomCache = [], swim = null, swimG = [], swimF = [];
 
   // ---- 音效（Web Audio 合成，首次觸碰才建立）----
@@ -606,13 +715,16 @@ function buildBubble(big) {
   }
   function sndCatch() { tone(523, 0, .12, 'triangle', .3); tone(659, .1, .12, 'triangle', .3); tone(784, .2, .22, 'triangle', .3); }
   function sndBig() { tone(330, 0, .25, 'sine', .22, 220); }
-  function sndWin() { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, i * .13, .25, 'triangle', .3); }); }
+  var ARP = [523, 659, 784, 1047, 1319, 1568, 2093, 2637];      // 上行琶音（C 大調和弦音）；等級越高音越多
+  function sndWin(level) { var n = FX_LEVELS[Math.max(1, Math.min(5, level || 1)) - 1].notes; for (var i = 0; i < n; i++) tone(ARP[i], i * .13, .25, 'triangle', .3); }
+  function sndSnap() { tone(880, 0, .06, 'square', .14, 220); tone(165, .05, .2, 'sawtooth', .16, 110); }       // 釣線斷掉：啪 + 低音
+  function sndBreak() { tone(392, 0, .3, 'sawtooth', .2, 196); tone(294, .3, .3, 'sawtooth', .2, 147); tone(196, .6, .55, 'sawtooth', .22, 98); }   // 釣竿折斷：下行低音
 
   // ---- 版面（邏輯像素座標；每次視窗改變重算整數倍率 S）----
   function snap(v) { return Math.round(v) * S; }
   function seaH() { return Lh - SKYH; }                       // 水區高（邏輯像素）
   function drawWorld() {
-    var w = buildWorld(Lw, Lh);
+    var w = buildWorld(Lw, Lh, rodBroken);
     G.paint(bgC, w.g); bgC.className = 'px abs';
     floatPos = { x: w.floatX, y: w.floatY };
     G.paint(frontC, buildFront(Lw, Lh));
@@ -628,9 +740,9 @@ function buildBubble(big) {
     document.documentElement.style.setProperty('--sky', SKYH);
     drawWorld(); drawWave();
     G.paint(floatC, G.floatSprite()); floatC.className = 'px abs'; setFloat();
-    G.paint(bucketB, buildBucket()); G.paint(bucketF, buildBucketFront());
+    G.paint(bucketB, buildBucket()); drawScore();
     if (round) planSwim();
-    drawScore(); if (round) drawRod(); else rodC.style.display = 'none';
+    if (round) drawRod(); else { rodC.style.display = 'none'; livesC.style.display = 'none'; }
   }
 
   // ---- HUD ----
@@ -647,15 +759,16 @@ function buildBubble(big) {
     G.blit(inner, plate, icon.w + 3, Math.floor((inner.h - plate.h) / 2));
     var panel = G.button(inner, 'O', 3, 2);
     G.paint(rodC, panel); rodC.style.display = '';
-    rodC.style.left = (Math.floor((Lw - panel.w) / 2) * S) + 'px';
+    var rl = Math.floor((Lw - panel.w) / 2);
+    rodC.style.left = (rl * S) + 'px';
+    drawLives(rl + panel.w + 2);
   }
-  function drawScore() {
-    var plate = G.numberPlate(String(shown), 2, 'W', 'K', 3, 2), icon = G.iconFish();
-    var inner = G.make(icon.w + 3 + plate.w, Math.max(icon.h, plate.h));
-    G.blit(inner, icon, 0, Math.floor((inner.h - icon.h) / 2));
-    G.blit(inner, plate, icon.w + 3, Math.floor((inner.h - plate.h) / 2));
-    G.paint(scoreC, G.button(inner, 'C', 2, 2));
+  function drawLives(left) {
+    G.paint(livesC, buildLives(lives, MAX_MISTAKES)); livesC.style.display = '';
+    if (left !== undefined) livesC.style.left = (left * S) + 'px';
   }
+  // 分數寫在水桶前層的白色牌子上（落入桶子的瞬間才更新）
+  function drawScore() { G.paint(bucketF, buildBucketFront(shown)); }
 
   // ---- 魚 ----
   function fishGrid(type, cw) {
@@ -663,11 +776,17 @@ function buildBubble(big) {
     return fishCache[k] || (fishCache[k] = buildFishSheet(type, cw));   // 精靈表（所有幀橫排）
   }
   function geomOf(sp) { return geomCache[sp] || (geomCache[sp] = Swim.prep(creatureGeom(sp))); }
+  // 水桶在水區座標的範圍（左／上各多 1 格安全邊）：魚的數字牌不准游進去（桶子畫在魚的上層，牌會被蓋住）
+  function bucketBlock() {
+    var wc = window.innerWidth / S, hc = window.innerHeight / S;
+    var x = Math.floor(wc - 3 - BUCKET_W) - 1, y = Math.floor(hc - 3 - BUCKET_H) - SKYH - 1;
+    return { x: x, y: y, w: Lw - x + 4, h: BUCKET_H + 12 };
+  }
   // 排整局的游動（牌帶／同向不重疊的相位）：出題時與視窗改變時對「還沒釣起」的魚重排；邏輯全在 shared/swim.js
   function planSwim() {
     var act = fishes.filter(function (f) { return !f.caught; });
     swimG = act.map(function (f) { return f.g; }); swimF = act;
-    swim = Swim.init(swimG, Math.random, { Lw: Lw, Lh: Lh, speed: reduce ? .5 : 1, reduce: reduce });
+    swim = Swim.init(swimG, Math.random, { Lw: Lw, Lh: Lh, speed: reduce ? .5 : 1, reduce: reduce, block: bucketBlock() });
     act.forEach(function (f, i) { f.li = i; });
   }
   // 釣起的魚：從游動模擬移出（其餘魚的狀態不變）
@@ -706,7 +825,7 @@ function buildBubble(big) {
   }
 
   function newRound() {
-    ending = false;
+    ending = false; token++;
     sea.innerHTML = ''; platesEl.innerHTML = ''; flyl.innerHTML = ''; fishes = []; swim = null; swimF = []; swimG = [];
     round = makeRound(1, max);
     drawRod();
@@ -719,7 +838,7 @@ function buildBubble(big) {
   // 點擊：先看牌、再看最上面有像素的魚（見 Swim.hit）；不用整個畫格當點擊區
   sea.addEventListener('pointerdown', function (e) {
     e.preventDefault(); ensureAudio();
-    if (!round || !swim || ending) return;
+    if (!round || !swim || ending || over) return;
     var sr = sea.getBoundingClientRect(), X = (e.clientX - sr.left) / S, Y = (e.clientY - sr.top) / S;
     var act = fishes.filter(function (f) { return !f.caught && f.st; });
     var i = Swim.hit(act.map(function (f) { return { g: f.g, x: f.st.x, y: f.st.y, flip: f.st.flip }; }), X, Y, Math.ceil(80 / S));
@@ -730,12 +849,58 @@ function buildBubble(big) {
     [f.el, f.pel].forEach(function (el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); });
   }
   function onTap(f) {
-    if (f.caught || ending) return;
+    if (f.caught || ending || over) return;      // 最後一隻已釣起（等落桶、慶祝、下一局）或遊戲結束：一律忽略
     if (canCatch(round.rod, f.n)) {               // 嚴格小於：釣起來，開始飛向桶子（立刻不可再點、不再參與游動）
       f.caught = true; leaveSwim(f); sndCatch(); score++; remaining--;
       f.last = remaining === 0; if (f.last) ending = true;   // 最後一隻：等它落入桶子再慶祝
       startDrop(f);
-    } else shake(f);                              // 太大：抖一下 + 嗶，不扣分
+    } else wrongTap(f);
+  }
+
+  // ---- 按錯：釣線啪地斷掉（火花）、魚抖一下 + 低音、少一顆愛心；最後一顆沒了 → 釣竿折斷、遊戲結束 ----
+  function after(sec, fn) { timers.push({ at: clock + sec, fn: fn }); }
+  function wrongTap(f) {
+    shake(f);
+    if (clock < coolUntil) return;                // 0.5 秒內連點同一次失誤不重複扣
+    coolUntil = clock + 0.5;
+    lives = Math.max(0, lives - 1); drawLives();
+    snapFx(); sndSnap();
+    if (lives === 0) gameOver();
+  }
+  function snapFx() {                              // 釣線中段一顆火花閃 3 格（steps）
+    var el = G.toCanvas(PX.G.spark()); el.style.visibility = 'visible'; fxl.appendChild(el);
+    fxs.push({ el: el, w: 7, h: 7, kind: 2, x: floatPos.x - 3, y: floatPos.y - 12, t: 0, life: 0.45 });
+  }
+  function gameOver() {
+    over = true; overReady = false;
+    after(0.5, function () {
+      rodBroken = true; drawWorld(); sndBreak();
+      var rp = buildRodPieces(Lw), mk = function (g, vx, vy) {
+        var el = G.toCanvas(g); el.style.visibility = 'visible'; fxl.appendChild(el);
+        var q = { el: el, x: rp.x, y: rp.y, vx: vx, vy: vy, w: g.w, h: g.h };
+        if (reduce) { q.x += vx < 0 ? -3 : 3; q.y += vx < 0 ? 3 : 5; }          // reduced-motion：不掉落，直接停在斷開的位置
+        pieces.push(q); return q;
+      };
+      mk(rp.tip, -9, -6); mk(rp.butt, 5, -2);
+    });
+    after(reduce ? 0.9 : 2.2, tryShowOver);
+  }
+  function tryShowOver() {                         // 還有魚在飛向桶子的話等它落下，數字才是最後的
+    if (fishes.some(function (f) { return f.caught && !f.done; })) { after(0.2, tryShowOver); return; }
+    G.paint(overP, buildOverPanel(shown));
+    G.paint(document.getElementById('replayc'), G.button(buildReplayIcon(), 'G', 6, 5, 3));
+    G.paint(document.getElementById('overhomec'), G.button(G.iconHome(), 'Y', 5, 4, 3));
+    overEl.classList.remove('hidden'); overReady = true;
+  }
+  function cancelCelebration() {                  // 離開慶祝（開難度選單）：把還沒發生的爆炸／計時器全部取消，粒子清掉
+    timers = []; fxs.forEach(function (q) { q.el.remove(); }); fxs = []; token++;
+  }
+  function resetGame() {                           // 新的一局：分數、愛心、獎勵等級、釣竿都回到初始
+    token++; over = false; overReady = false; rodBroken = false; lives = MAX_MISTAKES; cleared = 0; score = 0; shown = 0; coolUntil = 0;
+    timers = []; pieces.forEach(function (q) { q.el.remove(); }); pieces = [];
+    fxs.forEach(function (q) { q.el.remove(); }); fxs = [];
+    overEl.classList.add('hidden');
+    drawWorld(); drawScore(); newRound();
   }
 
   // ---- 釣起：魚沿弧線飛向桶口、逐階段縮小、掉進桶子（被前層遮住）----
@@ -767,25 +932,24 @@ function buildBubble(big) {
     f.done = true; f.fl.cvs.forEach(function (c) { c.remove(); });
     shown++; drawScore();                                  // 分數在落入桶子的瞬間才 +1
     [bucketB, bucketF].forEach(function (el) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); });
-    if (f.last) setTimeout(celebrate, 250);                // 最後一隻落入後才慶祝
+    if (f.last) after(0.25, function () { if (!over) celebrate(); });                // 最後一隻落入後才慶祝（計時器由 tick 的 clock 驅動，重玩／換難度時會整批清掉）
   }
 
-  // ---- 慶祝：像素星星／火花／煙火 ----
-  var FX_GRIDS = null;
+  // ---- 慶祝：像素星星／火花／煙火；清空的局數越多（上限 5 級）煙火越大 ----
+  function fxLevel() { return Math.min(cleared, 5); }
   function celebrate() {
-    sndWin();
-    if (!reduce) {
-      if (!FX_GRIDS) FX_GRIDS = [G.star(), G.spark(), G.burst()];
-      var cx = Lw / 2, cy = Lh / 2;
-      for (var i = 0; i < 18; i++) {
-        var kind = i % 3, gr = FX_GRIDS[kind], el = G.toCanvas(gr), a = Math.random() * 6.283, sp = 14 + Math.random() * 26;
-        var p = { el: el, w: gr.w, h: gr.h, kind: kind, t: -Math.random() * (kind === 2 ? 0.6 : 0.1), life: 1.7 };
-        if (kind === 2) { p.x = 10 + Math.random() * (Lw - 30); p.y = 8 + Math.random() * (Lh * 0.6); p.vx = 0; p.vy = 0; }
-        else { p.x = cx - gr.w / 2; p.y = cy - gr.h / 2; p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp - 18; }
-        el.style.visibility = 'hidden'; fxl.appendChild(el); fxs.push(p);
-      }
-    }
-    setTimeout(newRound, reduce ? 800 : 2000);
+    cleared++;
+    var level = fxLevel(), defs = fxPieces(level, Math.random, Lw, Lh);
+    sndWin(level);
+    defs.forEach(function (p) {
+      p.el = G.toCanvas(p.g); p.el.style.visibility = 'hidden'; fxl.appendChild(p.el); p.w = p.g.w; p.h = p.g.h;
+      if (reduce) p.life = 1.0; fxs.push(p);
+    });
+    // 下一局要等整個慶祝真的結束：最後一顆粒子消失、琶音最後一個音唱完，再停 0.3 秒（時間由同一份粒子排程算出，不是另外猜的固定秒數）
+    var end = (FX_LEVELS[level - 1].notes - 1) * .13 + .25;
+    defs.forEach(function (p) { var e = (reduce ? 1.0 : p.life) - p.t; if (e > end) end = e; });
+    celebEnd = clock + end;
+    after(end + FX_PAUSE, function () { if (!over) newRound(); });
   }
 
   // ---- 氣泡 ----
@@ -819,13 +983,23 @@ function buildBubble(big) {
       if (b.x > Lw) b.x = Math.random() * Lw;
       moveBubble(b);
     }
+    clock += dt;
+    for (i = timers.length - 1; i >= 0; i--) if (timers[i].at <= clock) { var tm = timers.splice(i, 1)[0]; tm.fn(); }
     for (i = fxs.length - 1; i >= 0; i--) {
       var p = fxs[i]; p.t += dt;
       if (p.t >= p.life) { p.el.remove(); fxs.splice(i, 1); continue; }
       if (p.t < 0) continue;
-      if (p.kind !== 2) { p.vy += 30 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
-      p.el.style.visibility = (p.t < p.life - 0.5 || Math.floor(p.t * 10) % 2 === 0) ? 'visible' : 'hidden';
-      p.el.style.transform = 'translate(' + snap(p.x) + 'px,' + snap(p.y) + 'px)';
+      var tt = p.t;
+      if (reduce && p.kind !== 2) tt = p.t < 0.45 ? 0.3 : 0.9;                  // reduced-motion：只顯示 2 張靜止畫面（半開／全開），不飛
+      var pos = fxPos(p, tt);
+      p.el.style.visibility = (reduce || p.t < p.life - 0.5 || Math.floor(p.t * 10) % 2 === 0) ? 'visible' : 'hidden';
+      p.el.style.transform = 'translate(' + snap(pos.x) + 'px,' + snap(pos.y) + 'px)';
+    }
+    for (i = pieces.length - 1; i >= 0; i--) {                                  // 斷掉的釣竿兩截：往兩側掉落（整數格），掉出畫面就移除
+      var q = pieces[i];
+      if (!reduce) { q.vy += 40 * dt; q.x += q.vx * dt; q.y += q.vy * dt; }
+      q.el.style.transform = 'translate(' + snap(q.x) + 'px,' + snap(q.y) + 'px)';
+      if (q.y > Lh + 10) { q.el.remove(); pieces.splice(i, 1); }
     }
     requestAnimationFrame(tick);
   }
@@ -847,7 +1021,7 @@ function buildBubble(big) {
         e.preventDefault(); ensureAudio();
         max = d[0];
         try { localStorage.setItem('fishingMax', max); } catch (x) {}
-        startEl.classList.add('hidden'); score = 0; shown = 0; drawScore(); newRound();
+        startEl.classList.add('hidden'); resetGame();
       });
       lvlRow.appendChild(b);
     });
@@ -861,7 +1035,8 @@ function buildBubble(big) {
     G.paint(document.getElementById('hero'), hero);
   }
   muteBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); ensureAudio(); muted = !muted; drawMute(); });
-  document.getElementById('menu').addEventListener('pointerdown', function (e) { e.preventDefault(); buildLevels(); startEl.classList.remove('hidden'); });
+  document.getElementById('menu').addEventListener('pointerdown', function (e) { e.preventDefault(); if (over) return; cancelCelebration(); buildLevels(); startEl.classList.remove('hidden'); });
+  replayBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); ensureAudio(); if (over && overReady) resetGame(); });
   try { var m = +localStorage.getItem('fishingMax'); if ([10, 20, 50, 100].indexOf(m) >= 0) max = m; } catch (x) {}
   document.addEventListener('dblclick', function (e) { e.preventDefault(); });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });

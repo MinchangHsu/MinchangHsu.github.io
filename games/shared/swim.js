@@ -113,7 +113,7 @@ var Swim = (function () {
   }
 
   // ---- 運動常數（邏輯像素／秒）----
-  var BASE = 11.5, VMIN = 0.5, VMAX = 1.4, ACC = 12, BRAKE = 36, VY = 2;
+  var BASE = 11.5, VMIN = 0.5, VMAX = 1.4, ACC = 12, BRAKE = 36, AY = 6, VYR = 0.45;
 
   function ext(g, x, flip) { return flip ? [x + g.w - 1 - g.ex1, x + g.w - 1 - g.ex0] : [x + g.ex0, x + g.ex1]; }
   function bobOf(g, it, t, reduce) { return (g.bob && !reduce) ? Math.round(Math.sin(it.ph + 4 * t)) : 0; }
@@ -154,6 +154,33 @@ var Swim = (function () {
     return c;
   }
 
+  // 牌與牌的間隔（至少 m 格）：回傳「違反量」（>0 = 太近／重疊），水母的牌上下多算 1 格浮動
+  function plateAmt(ga, ax, ay, fa, gb, bx, by, fb, m) {
+    var apx = Math.round(ax) + (fa ? ga.w - ga.plate[0] - PW : ga.plate[0]), apy = Math.round(ay) + ga.plate[1], ba = ga.bob ? 1 : 0;
+    var bpx = Math.round(bx) + (fb ? gb.w - gb.plate[0] - PW : gb.plate[0]), bpy = Math.round(by) + gb.plate[1], bb = gb.bob ? 1 : 0;
+    var ox = Math.min(apx + PW + m, bpx + PW + m) - Math.max(apx, bpx);
+    var oy = Math.min(apy + PH + ba + m, bpy + PH + bb + m) - Math.max(apy - ba, bpy - bb);
+    return (ox > 0 && oy > 0) ? ox * oy : 0;
+  }
+
+  // 水平右界：一般 = 水區右緣。reduced-motion 魚不能上下游，若牌的列範圍跟水桶重疊，整隻只能待在水桶左邊（不然會卡在桶邊）
+  function xLimit(env, g, y) {
+    var b = env.block;
+    if (b && env.reduce) {
+      var py = Math.round(y) + g.plate[1];
+      if (py + PH + 1 > b.y && py - 1 < b.y + b.h) return Math.min(env.Lw - g.w, b.x - g.w);
+    }
+    return env.Lw - g.w;
+  }
+
+  // 牌與「障礙矩形」env.block（水桶：{x,y,w,h}，水區座標，已含安全邊）的重疊量；沒有障礙回 0
+  function blockAmt(env, g, x, y, fl) {
+    var b = env.block; if (!b) return 0;
+    var px = Math.round(x) + (fl ? g.w - g.plate[0] - PW : g.plate[0]), py = Math.round(y) + g.plate[1], bb = g.bob ? 1 : 0;
+    var ox = Math.min(px + PW, b.x + b.w) - Math.max(px, b.x), oy = Math.min(py + PH + bb, b.y + b.h) - Math.max(py - bb, b.y);
+    return (ox > 0 && oy > 0) ? ox * oy : 0;
+  }
+
   // 實際像素重疊格數（含水母當下的浮動相位）
   function Swim_exact(ga, ita, gb, itb, t, reduce) {
     var a = ipos(ga, ita, t, reduce), b = ipos(gb, itb, t, reduce);
@@ -169,9 +196,9 @@ var Swim = (function () {
     for (i = 0; i < n; i++) {
       var g = geoms[i], b = g.bob ? 1 : 0, py = g.plate[1];
       var y = bands.S0[i] + b - py, tgt = env.reduce ? (10 + rnd() * 3) * sc : BASE * sc * (VMIN + (VMAX - VMIN) * rnd());
-      items.push({ x: 0, y: y, yMin: bands.sMin[i] + b - py, yMax: bands.sMax[i] + b - py, yt: y, vy: 0,
-        pMin: bands.sMin[i], pMax: bands.sMax[i] + bands.len[i],           // 牌帶 [pMin, pMax)（牌頂含浮動都要落在裡面）
-        face: 1, dir: 1, sp: tgt, tgt: tgt, ph: rnd() * 6.283, tS: 3 + 5 * rnd(), tT: 8 + 12 * rnd(), tW: 1 + 3 * rnd(), nTurn: 0, nSpd: 0 });
+      var yLo = 2 + b, yHi = Math.min(env.Lh - 38 - g.h, env.Lh - 47 - PH - py) - b;   // 身體頂：水面下 2 格～身體底最多沒入沙 6 格、牌底不碰前排水草
+      items.push({ x: 0, y: y, yMin: env.reduce ? y : yLo, yMax: env.reduce ? y : Math.max(yLo, yHi), vy: 0, vyT: 0, R: 0, tV: 1 + 3 * rnd(),
+        face: 1, dir: 1, sp: tgt, tgt: tgt, ph: rnd() * 6.283, tS: 3 + 5 * rnd(), tT: 8 + 12 * rnd(), nTurn: 0, nSpd: 0, nVy: 0 });
     }
     var best = null, bestCost = 1e18;
     function cost() {
@@ -179,6 +206,7 @@ var Swim = (function () {
       for (p = 0; p < n; p++) for (q = p + 1; q < n; q++) if (items[p].face === items[q].face) {
         if (conflict(geoms[p], items[p], geoms[q], items[q], 2)) c += 1;
       }
+      for (p = 0; p < n; p++) if (blockAmt(env, geoms[p], items[p].x, items[p].y, items[p].face < 0) > 0) c += 1;
       return c;
     }
     for (t = 0; t < 600 && bestCost > 0; t++) {
@@ -188,7 +216,7 @@ var Swim = (function () {
       var nR = Math.floor(n / 2) + ((n % 2 && rnd() < .5) ? 1 : 0);
       for (i = 0; i < n; i++) {
         var it = items[idx[i]]; it.face = it.dir = i < nR ? 1 : -1;
-        it.x = Math.floor(rnd() * (env.Lw - geoms[idx[i]].w + 1));
+        it.x = Math.floor(rnd() * (xLimit(env, geoms[idx[i]], items[idx[i]].y) + 1));
       }
       var c = cost();
       if (c < bestCost) { bestCost = c; best = items.map(function (q) { return { x: q.x, face: q.face }; }); }
@@ -212,16 +240,43 @@ var Swim = (function () {
       for (j = 0; j < n; j++) if (j !== i && its[j].face === nf && conflict(geoms[i], me, geoms[j], its[j], 1)) out.push(j);
       return out;
     }
+    // 預測：若 i 以水平速度 spc、垂直速度 vyc 走 0.4／0.8 秒，會不會（牌太近）或（同向身體重疊）撞上其他魚（別人以目前速度前進）。回傳第一隻撞上的 j+1，沒有回 0
+    function ramp(v0, v1, a, t) {                                        // 速度從 v0 以加速度 a 靠近 v1，t 秒內走的距離
+      var d = v1 - v0, tr = Math.abs(d) / a;
+      return tr >= t ? v0 * t + 0.5 * (d > 0 ? a : -a) * t * t : v0 * tr + 0.5 * d * tr + v1 * (t - tr);
+    }
+    function planBad(i, spc, vyc) {
+      var a = old[i], gi = geoms[i], ti, j, xi, yi, xj, yj;
+      for (ti = 0.05; ti < 1; ti = (ti < 0.1 ? 0.4 : ti + 0.4)) {
+        xi = Math.max(0, Math.min(env.Lw - gi.w, a.x + a.face * ramp(a.sp, spc, A, ti))); yi = Math.max(a.yMin, Math.min(a.yMax, a.y + ramp(a.vy, vyc, AY, ti)));
+        if (blockAmt(env, gi, xi, yi, a.face < 0) > 0) return -1;
+        for (j = 0; j < n; j++) {
+          if (j === i) continue;
+          var b = old[j], gj = geoms[j];
+          xj = Math.max(0, Math.min(env.Lw - gj.w, b.x + b.face * b.sp * ti)); yj = Math.max(b.yMin, Math.min(b.yMax, b.y + b.vy * ti));
+          if (plateAmt(gi, xi, yi, a.face < 0, gj, xj, yj, b.face < 0, 1) > 0) return j + 1;
+          if (a.face === b.face && Math.abs(xi - xj) < (gi.w + gj.w) / 2 + 6 && Math.abs(yi - yj) < (gi.h + gj.h) / 2 + 3 &&
+              conflict(gi, { x: xi, y: yi, face: a.face }, gj, { x: xj, y: yj, face: b.face }, 1)) return j + 1;
+        }
+      }
+      return 0;
+    }
+    function canFlip(i) {                                                // 現在就能翻面嗎（沒有同向身體擋、牌不撞）？
+      var nf = -its[i].face, q;
+      if (blockers(i, nf).length || blockAmt(env, geoms[i], its[i].x, its[i].y, nf < 0) > 0) return false;
+      for (q = 0; q < n; q++) if (q !== i && plateAmt(geoms[i], its[i].x, its[i].y, nf < 0, geoms[q], its[q].x, its[q].y, its[q].face < 0, 1) > 0) return false;
+      return true;
+    }
     for (i = 0; i < n; i++) {
       var g = geoms[i], it = its[i];
-      if (!reduce) {                                                     // 隨機換速／轉向／換垂直目標
+      if (!reduce) {                                                     // 隨機換速／轉向／換垂直航向（垂直速度 = R × 水平速度，R 在 ±0.45 內，也可能是 0）
         it.tS -= dt; if (it.tS <= 0) { it.tgt = BASE * (VMIN + (VMAX - VMIN) * rnd()); it.tS = 3 + 5 * rnd(); it.nSpd++; }
-        it.tT -= dt; if (it.tT <= 0) { if (it.dir === it.face) it.dir = -it.dir; it.tT = 8 + 12 * rnd(); }
-        it.tW -= dt; if (it.tW <= 0) { it.yt = it.yMin + Math.floor(rnd() * (it.yMax - it.yMin + 1)); it.tW = 4 + 6 * rnd(); }
+        it.tT -= dt; if (it.tT <= 0) { if (it.dir !== it.face) it.tT = 8 + 12 * rnd(); else if (canFlip(i)) { it.dir = -it.dir; it.tT = 8 + 12 * rnd(); } else it.tT = 0.4; }
+        it.tV -= dt; if (it.tV <= 0) { it.R = rnd() < 0.2 ? 0 : (rnd() < 0.5 ? -1 : 1) * (0.15 + 0.3 * rnd()); it.tV = 2 + 4 * rnd(); }
       }
       var stop = it.sp * it.sp / (2 * A) * 1.3 + 1;                       // 碰邊前就開始轉向（提早減速）
       if (it.dir === it.face) {
-        if (it.face > 0 && env.Lw - g.w - it.x <= stop) it.dir = -1;
+        if (it.face > 0 && xLimit(env, g, it.y) - it.x <= stop) it.dir = -1;
         else if (it.face < 0 && it.x <= stop) it.dir = 1;
       }
       var want = it.dir === it.face ? it.tgt : 0, cap = 1e9, capped = false;
@@ -237,11 +292,44 @@ var Swim = (function () {
       if (it.dir === it.face && it.sp < 0.3 && want > 0.5) it.stall = (it.stall || 0) + dt; else it.stall = 0;
       if (it.stall > 1) cap = 1e9;                                      // 被限速卡住超過 1 秒（互相咬合的輪廓）：不理限速慢慢走，真的會撞上由下面的硬性檢查擋
       if (want > cap) want = cap;
+      if (!reduce) {
+        // 垂直航向 + 牆：靠近上下邊界時反向或歸零（平滑，不撞牆）
+        var spReach = it.sp + Math.max(-A * 0.8, Math.min(A * 0.4, want - it.sp));                      // 這 0.8 秒內實際可能達到的水平速度（含加減速）
+        var spPlan = Math.max(spReach, 0), vRef = Math.max(it.sp, want, it.dir !== it.face ? 7 : 3), stopY = it.vy * it.vy / (2 * AY) + 0.8;
+        it.vyT = it.R * vRef;
+        if ((it.vyT < 0 || it.vy < 0) && it.y - it.yMin <= stopY) { it.R = rnd() < 0.5 ? 0 : Math.abs(it.R); it.vyT = it.R * vRef; }
+        else if ((it.vyT > 0 || it.vy > 0) && it.yMax - it.y <= stopY) { it.R = rnd() < 0.5 ? 0 : -Math.abs(it.R); it.vyT = it.R * vRef; }
+        // 轉向（steer）優先於停下來：預測會撞（牌太近／同向身體）→ 先換垂直航向遠離對方，再試減速，最後才停
+        var bad = planBad(i, spPlan, it.vyT);
+        if (bad) {
+          var jo = bad > 0 ? old[bad - 1] : { y: env.block.y + env.block.h / 2 }, away = old[i].y < jo.y ? -1 : (old[i].y > jo.y ? 1 : (i < bad - 1 ? -1 : 1)), vm = VYR * vRef, found = false, sc, ci2, cands = [away * vm, 0, -away * vm, away * vm * 0.5];
+          var sc2 = [1, 0.5, 0.25, 0];
+          for (var si = 0; si < sc2.length && !found; si++) for (ci2 = 0; ci2 < cands.length; ci2++) {
+            sc = sc2[si];
+            if (cands[ci2] < 0 && it.y - it.yMin < 1.5 || cands[ci2] > 0 && it.yMax - it.y < 1.5) continue;
+            if (!planBad(i, spPlan * sc, cands[ci2])) { it.vyT = cands[ci2]; want = Math.min(want, want * sc); found = true; break; }
+          }
+          if (found && want < 0.5 && Math.abs(it.vyT) < 0.3) { it.jam = (it.jam || 0) + dt; if (it.jam > 1.2 && it.dir === it.face && canFlip(i)) { it.dir = -it.face; it.jam = 0; it.nJam = (it.nJam || 0) + 1; } }   // 頂頭僵持太久：能掉頭才掉頭
+          else it.jam = 0;
+          if (found) { it.R = it.vyT / vRef; it.tV = 1 + rnd() * 1.5; it.nSteer = (it.nSteer || 0) + 1; }
+          else {                                                         // 最後手段：水平停下，但仍往遠離對方的方向垂直移動（不卡死）
+            it.jam = (it.jam || 0) + dt; if (it.jam > 1.2 && it.dir === it.face && canFlip(i)) { it.dir = -it.face; it.jam = 0; it.nJam = (it.nJam || 0) + 1; }
+            want = 0; it.vyT = (away < 0 && it.y - it.yMin < 1.5) || (away > 0 && it.yMax - it.y < 1.5) ? 0 : away * vm; it.R = it.vyT / vRef; it.nStop = (it.nStop || 0) + 1;
+          }
+        }
+      }
       if (want > it.sp) it.sp = Math.min(want, it.sp + A * dt);
       else it.sp = Math.max(want, it.sp - (capped ? BRAKE : A) * dt);
       it.x += it.face * it.sp * dt;
-      var xmax = env.Lw - g.w;
+      var xmax = xLimit(env, g, it.y);
       if (it.x < 0) { it.x = 0; it.sp = 0; } else if (it.x > xmax) { it.x = xmax; it.sp = 0; }
+      if (!reduce) {                                                     // 垂直速度平滑追上目標；整數格顯示，邊界內
+        var pvy = it.vy;
+        it.vy += Math.max(-AY * dt, Math.min(AY * dt, it.vyT - it.vy));
+        it.y += it.vy * dt;
+        if (it.y < it.yMin) { it.y = it.yMin; it.vy = 0; } else if (it.y > it.yMax) { it.y = it.yMax; it.vy = 0; }
+        if ((pvy > 0.5 && it.vy <= 0.5 && it.vyT < 0) || (pvy < -0.5 && it.vy >= -0.5 && it.vyT > 0)) it.nVy++;   // 上下方向改變次數
+      }
       if (it.dir !== it.face && it.sp <= 0.3) {                          // 速度近 0：翻面。翻面後若會跟同向魚重疊就先停著等；
         it.sp = 0;                                                       // 若擋住的魚也正在等翻面（互相卡住），兩隻同一格一起翻，之後就變成反向
         var nf = it.dir, B = blockers(i, nf), okf = true, q;
@@ -253,26 +341,29 @@ var Swim = (function () {
         }
         for (q = 0; q < B.length && okf; q++) for (var q2 = q + 1; q2 < B.length; q2++)       // 一起翻的幾隻，翻完彼此也不能重疊（鏡射後輪廓位置會變）
           if (conflict(geoms[B[q]], { x: its[B[q]].x, y: its[B[q]].y, face: its[B[q]].dir }, geoms[B[q2]], { x: its[B[q2]].x, y: its[B[q2]].y, face: its[B[q2]].dir }, 1)) okf = false;
+        var blk = B.length ? B[0] : -1;
+        if (okf && blockAmt(env, geoms[i], its[i].x, its[i].y, nf < 0) > 0) okf = false;
+        if (okf) for (q = 0; q < n; q++) if (q !== i && plateAmt(geoms[i], its[i].x, its[i].y, nf < 0, geoms[q], its[q].x, its[q].y, its[q].face < 0, 1) > 0) { okf = false; blk = q; break; }   // 翻面後牌的位置會鏡射，不能撞到別人的牌
         if (!okf) {                                                      // 擋太久（例如三隻以上互相卡住）：不在牆邊的就取消這次轉向，沿原方向游開，解開僵局
           it.wait = (it.wait || 0) + dt;
-          var nearWall = it.x < 12 || env.Lw - geoms[i].w - it.x < 12;
+          if (!reduce && blk >= 0 && it.tV < 1.2) { it.R = (it.y <= its[blk].y ? -1 : 1) * VYR; it.tV = 1.5; }          // 等翻面被擋：往遠離擋路者的上下方向游開（斜著走出去）
+          var nearWall = it.face < 0 ? it.x < 12 : xLimit(env, geoms[i], it.y) - it.x < 12;      // 只有「面向的那面牆」很近才必須翻面
           if (it.wait > 1.0 && !nearWall) { it.dir = it.face; it.wait = 0; it.tT = 4 + 4 * rnd(); it.sp = 0; }
         }
         if (okf) { it.wait = 0; it.face = nf; it.nTurn++; for (q = 0; q < B.length; q++) { its[B[q]].face = its[B[q]].dir; its[B[q]].sp = 0; its[B[q]].nTurn++; } }
-      }
-      if (!reduce) {                                                     // 垂直：慢慢飄向目標（最大 VY 格/秒，平滑加減速）
-        var vt = Math.max(-VY, Math.min(VY, (it.yt - it.y) * 0.8));
-        it.vy += Math.max(-4 * dt, Math.min(4 * dt, vt - it.vy));
-        it.y = Math.max(it.yMin, Math.min(it.yMax, it.y + it.vy * dt));
       }
     }
     // 硬性檢查：同向魚若身體會重疊（含 1 格安全邊）→ 兩隻都退回上一格（上一格彼此安全），直到沒有重疊
     for (var pass = 0; pass < n; pass++) {
       var bad = false;
-      for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) if (its[i].face === its[j].face) {
+      for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) {
         var oi = { x: oldPos[i].x, y: oldPos[i].y, face: its[i].face }, oj = { x: oldPos[j].x, y: oldPos[j].y, face: its[j].face };
         var lenient = (its[i].stall > 2 || its[j].stall > 2);             // 卡住超過 2 秒（輪廓咬合）：改用「實際像素」判斷，仍不允許真的重疊
-        var amt = lenient ? function (a, ia, b, ib) { return Swim_exact(a, ia, b, ib, t2, reduce); } : function (a, ia, b, ib) { return conflictAmt(a, ia, b, ib, 1); };
+        var amt = function (a, ia, b, ib) {
+          var pl = plateAmt(a, ia.x, ia.y, ia.face < 0, b, ib.x, ib.y, ib.face < 0, 1) * 4;                      // 牌與牌（任何朝向）
+          if (ia.face !== ib.face) return pl;
+          return pl + (lenient ? Swim_exact(a, ia, b, ib, t2, reduce) : conflictAmt(a, ia, b, ib, 1));             // 同向的身體
+        };
         var cNew = amt(geoms[i], its[i], geoms[j], its[j]);
         if (cNew > 0 && cNew > amt(geoms[i], oi, geoms[j], oj)) {      // 這一步「新造成或加深」重疊才擋（原本就貼著的，允許往外移）
           // 找出是誰「走進去」的：新的 i + 舊的 j 變糟 → i 退回；新的 j + 舊的 i 變糟 → j 退回；都不是就兩隻都退
@@ -285,6 +376,13 @@ var Swim = (function () {
         }
       }
       if (!bad) break;
+    }
+    if (env.block) for (i = 0; i < n; i++) {                              // 牌不准進水桶範圍：這一步新造成／加深才退回
+      var cb = blockAmt(env, geoms[i], its[i].x, its[i].y, its[i].face < 0);
+      if (cb > 0 && cb > blockAmt(env, geoms[i], oldPos[i].x, oldPos[i].y, its[i].face < 0)) {
+        its[i].y = oldPos[i].y; its[i].vy = 0;
+        if (blockAmt(env, geoms[i], its[i].x, its[i].y, its[i].face < 0) > blockAmt(env, geoms[i], oldPos[i].x, oldPos[i].y, its[i].face < 0)) { its[i].x = oldPos[i].x; its[i].sp = 0; }
+      }
     }
     return { env: env, t: t2, ok: state.ok, initCost: state.initCost, items: its };
   }
