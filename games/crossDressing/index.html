@@ -61,10 +61,10 @@
 <canvas id="bg" class="px"></canvas>
 <div id="app">
   <div id="bar">
-    <a id="home" class="btn" href="../index.html" aria-label="home"><canvas class="px"></canvas></a>
+    <a id="home" class="btn" href="../index.html" aria-label="回首頁"><canvas class="px"></canvas></a>
     <h1>換裝遊戲</h1>
     <span class="sp"></span>
-    <button id="mute" class="btn" aria-label="sound"><canvas class="px"></canvas></button>
+    <button id="mute" class="btn" aria-label="聲音"><canvas class="px"></canvas></button>
   </div>
   <div id="left">
     <div id="stagebox"><canvas id="stage" class="px"></canvas></div>
@@ -168,10 +168,12 @@
   var ST = 4, S = 4;
   function layout() {
     S = Math.min(5, PX.pickScale(2, 150, 150));
+    document.documentElement.style.setProperty('--s', S + 'px');   // pickScale 寫入的是未封頂值，這裡改回封頂後的 S
     var w = window.innerWidth, h = window.innerHeight;
     var land = w >= 600 && w > h;
     var fitW = Math.floor((land ? w * 0.5 : w - 4 * S - 2 * S) / SW);
     var fitH = Math.floor((land ? h - 170 : h * 0.34) / SH);
+    // 舞台倍率（上限 5）是刻意例外：不一定等於 UI 的 S，窄螢幕上小人才夠大
     ST = Math.max(2, Math.min(5, fitW, fitH));
     var Lw = Math.ceil(w / S), Lh = Math.ceil(h / S);
     var g = G.make(Lw, Lh);
@@ -194,7 +196,7 @@
   function buildTabs() {
     var el = $('tabs'); el.innerHTML = '';
     TABS.forEach(function (t, i) {
-      el.appendChild(mkBtn(t[0], i === st.tab ? 'on' : '', function () { st.tab = i; tick(); buildTabs(); buildItems(); }));
+      el.appendChild(mkBtn(t[0], i === st.tab ? 'on' : '', function () { st.tab = i; tick(); buildTabs(); $('items').scrollTop = 0; buildItems(); }));
     });
   }
   function itemsOf(layer) { return CD_ITEMS.filter(function (i) { return i.layer === layer; }); }
@@ -214,7 +216,7 @@
     return row;
   }
   function buildItems() {
-    var el = $('items'); el.innerHTML = '';
+    var el = $('items'), keepTop = el.scrollTop; el.innerHTML = '';
     TABS[st.tab][1].forEach(function (layer) {
       var sec = document.createElement('div'), row = document.createElement('div'), cur = sel[layer];
       sec.className = 'row'; row.className = 'row';
@@ -234,6 +236,7 @@
       var curIt = cur.id && itemsOf(layer).filter(function (i) { return i.id === cur.id; })[0];
       if (curIt && curIt.palettes.length > 1) el.appendChild(paletteRow(layer, curIt));
     });
+    el.scrollTop = keepTop;
   }
 
   // ---- 控制 ----
@@ -257,11 +260,12 @@
   $('tgSlow').addEventListener('click', function () { ensureAudio(); tick(); setToggle('tgSlow', 'slow', !st.slow); });
   $('tgAuto').addEventListener('click', function () { ensureAudio(); tick(); setToggle('tgAuto', 'auto', !st.auto); lastTurnAt = performance.now(); });
   $('rnd').addEventListener('click', function () { ensureAudio(); randomize(); });
-  muteBtn.addEventListener('pointerdown', function (e) {
-    e.preventDefault(); ensureAudio(); muted = !muted; drawMute();
+  muteBtn.addEventListener('click', function () {
+    ensureAudio(); muted = !muted; drawMute();
     try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (x) {}
   });
   document.addEventListener('keydown', function (e) {
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
     if (e.key === 'ArrowLeft') { turn(-1); e.preventDefault(); } else if (e.key === 'ArrowRight') { turn(1); e.preventDefault(); }
   });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); });
