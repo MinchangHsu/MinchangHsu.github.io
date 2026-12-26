@@ -258,7 +258,8 @@ function iconNext() {
     cupxC.style.transform = 'translate(' + (left - 2 * S) + 'px,' + top + 'px)';
   }
   function layout() {
-    S = PX.pickScale(3, 130, 110);
+    S = Math.min(5, PX.pickScale(3, 130, 110));                     // 倍率上限 5：桌機上按鈕與線條粗細和釣魚遊戲一致
+    document.documentElement.style.setProperty('--s', S + 'px');
     W = window.innerWidth;
     Lw = Math.ceil(window.innerWidth / S); Lh = Math.ceil(window.innerHeight / S);
     var g = G.make(Lw, Lh), i;
