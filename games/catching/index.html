@@ -324,12 +324,12 @@ function iconNext() {
     G.rect(g, 0, gy + 4, Lw, 4, 'E');
     for (i = 0; i < Lw; i += 5) G.set(g, i + (i % 3), gy + 5 + (i % 2), 'T');
     G.paint(bgC, g);
-    var bar = function (id, grid, fill) { G.paint($(id).querySelector('canvas'), G.button(grid, fill, 2, 2, 1)); };
+    var bar = function (id, grid, fill) { G.paint($(id).querySelector('canvas'), G.button(grid, fill, 2, 2, 0)); };
     bar('home', G.iconHome(), 'Y'); bar('menu', G.iconLevel(), 'G'); drawMute();
     cupX = clampCup(cupX);
     placeCup(performance.now());
   }
-  function drawMute() { var c = muteBtn.querySelector('canvas'); G.paint(c, G.button(G.iconSpeaker(muted), muted ? 'M' : 'V', 2, 2, 1)); }
+  function drawMute() { var c = muteBtn.querySelector('canvas'); G.paint(c, G.button(G.iconSpeaker(muted), muted ? 'M' : 'V', 2, 2, 0)); }
 
   // ---- 回合 ----
   function clearBalls() {
@@ -381,7 +381,7 @@ function iconNext() {
   }
   function showResult(kind) {
     var again = againBtn.querySelector('canvas');
-    G.paint(again, G.button(kind === 'win' ? iconNext() : iconReplay(), kind === 'win' ? 'Y' : 'W', 4, 3, 1));
+    G.paint(again, G.button(kind === 'win' ? iconNext() : iconReplay(), kind === 'win' ? 'Y' : 'W', 4, 3, 0));
     starsEl.innerHTML = '';
     if (kind === 'win') for (var i = 0; i < 3; i++) { var s = G.toCanvas(G.star()); starsEl.appendChild(s); }
     resultEl.classList.remove('hidden');
@@ -466,7 +466,7 @@ function iconNext() {
   function buildLevels() {
     lvlRow.innerHTML = '';
     [[5, 'G'], [10, 'Y'], [15, 'O'], [20, 'R']].forEach(function (d) {
-      var btn = G.button(G.textGrid('1-' + d[0], 'K', 2), d[1], 4, 3, 1);
+      var btn = G.button(G.textGrid('1-' + d[0], 'K', 2), d[1], 4, 3, 0);
       var g = G.make(btn.w, btn.h + 12);
       G.blit(g, btn, 0, 12);
       if (d[0] === max) G.blit(g, G.star(), Math.floor((btn.w - 11) / 2), 0);   // 預選上次難度：頭上放一顆星
