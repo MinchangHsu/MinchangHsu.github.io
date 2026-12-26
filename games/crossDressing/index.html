@@ -46,7 +46,7 @@
   #items { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
   .row { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 1.5); }
   .sw { width: 36px; height: 36px; min-width: 0; padding: 0; background: var(--c); }
-  .sw.on { outline: var(--s) solid var(--pal-R, #e2725b); outline-offset: calc(var(--s) * -2.5); }
+  .k.sw.on { background: var(--c); outline: var(--s) solid var(--pal-R, #e2725b); outline-offset: calc(var(--s) * -2.5); }
   .lbl { font-size: 13px; font-weight: bold; width: 100%; }
   /* 橫式：左舞台、右衣櫃 */
   @media (orientation: landscape) and (min-width: 600px) {
@@ -172,7 +172,7 @@
     var land = w >= 600 && w > h;
     var fitW = Math.floor((land ? w * 0.5 : w - 4 * S - 2 * S) / SW);
     var fitH = Math.floor((land ? h - 170 : h * 0.34) / SH);
-    ST = Math.max(2, Math.min(8, fitW, fitH));
+    ST = Math.max(2, Math.min(5, fitW, fitH));
     var Lw = Math.ceil(w / S), Lh = Math.ceil(h / S);
     var g = G.make(Lw, Lh);
     G.rect(g, 0, 0, Lw, Lh, 'A');
