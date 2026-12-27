@@ -16,7 +16,7 @@ const FACES = ['S', 'SE', 'E', 'NE', 'N'];
 
 // 每層款式數下限、每款色數下限
 const MIN_STYLES = { skin: 1, eyes: 3, hair: 5, top: 5, bottom: 4, shoes: 3, acc: 4 };
-const MIN_COLORS = { skin: 4, eyes: 6, hair: 6, top: 6, bottom: 6, shoes: 6, acc: 6 };
+const MIN_COLORS = { skin: 5, eyes: 6, hair: 6, top: 6, bottom: 6, shoes: 6, acc: 6 };
 CD.LAYERS.forEach((layer) => {
   const n = items.filter((i) => i.layer === layer).length;
   assert.ok(n >= MIN_STYLES[layer], `${layer} 款式數 ${n} < ${MIN_STYLES[layer]}`);
@@ -44,7 +44,7 @@ items.forEach((it) => {
   assert.ok(it.palettes.length >= MIN_COLORS[it.layer], `${tag} 色數 ${it.palettes.length} < ${MIN_COLORS[it.layer]}`);
   it.palettes.forEach((pal, i) => {
     Object.keys(pal).forEach((k) => {
-      assert.ok(['1', '2', '3'].includes(k), `${tag} palettes[${i}] 鍵 ${k} 非 1/2/3`);
+      assert.ok(['1', '2', '3', '4', '5'].includes(k), `${tag} palettes[${i}] 鍵 ${k} 非 1–5`);
       assert.ok(Object.prototype.hasOwnProperty.call(CD_PAL, pal[k]), `${tag} palettes[${i}][${k}]=${pal[k]} 不在 CD_PAL`);
     });
   });
@@ -63,7 +63,7 @@ items.forEach((it) => {
       assert.strictEqual(rows.length, size[1], `${tag} ${f}/${p} 列數`);
       rows.forEach((r, y) => {
         assert.strictEqual(r.length, size[0], `${tag} ${f}/${p} 第 ${y} 列長度`);
-        assert.ok(/^[.123]+$/.test(r), `${tag} ${f}/${p} 第 ${y} 列含非法字元：${r}`);
+        assert.ok(/^[.12345]+$/.test(r), `${tag} ${f}/${p} 第 ${y} 列含非法字元：${r}`);
         for (const c of r) if (c !== '.') used.add(c);
       });
     });
@@ -73,17 +73,46 @@ items.forEach((it) => {
     assert.ok(pal[c] !== undefined, `${tag} palettes[${i}] 缺字母 ${c}`);
   }));
 
-  // 單獨穿這一款：8 方向 × 每色 × 動作首格不拋錯
+  // 穿在預設身體上：8 方向 × 每色 × 各動作不拋錯，輸出格字母皆在 CD_PAL（無 1–5 殘留）
   for (let ci = 0; ci < it.palettes.length; ci++) {
     const sel = {};
     CD.LAYERS.forEach((l) => { sel[l] = { id: null, color: 0 }; });
+    sel.skin = { id: 'skin', color: 0 };
     sel[it.layer] = { id: it.id, color: ci };
     for (let d = 0; d < CD.DIR_COUNT; d++) {
-      const g = CD.compose(sel, items, d, 'stand', 0, false);
-      assert.strictEqual(g.w, 18);
-      assert.strictEqual(g.h, 24);
+      Object.keys(CD.MOTIONS).forEach((m) => {
+        const g = CD.compose(sel, items, d, m, 0, false);
+        assert.strictEqual(g.w, 18);
+        assert.strictEqual(g.h, 24);
+        g.p.forEach((row, y) => row.forEach((c, x) => {
+          assert.ok(c === '.' || (Object.prototype.hasOwnProperty.call(CD_PAL, c) && !'12345'.includes(c)),
+            `${tag} 色 ${ci} 方向 ${d} ${m} (${x},${y}) 字母 ${c} 不在 CD_PAL 或為角色字母殘留`);
+        }));
+      });
     }
   }
+});
+
+// 膚色：每組 palette 有 1–5，值在 CD_PAL
+{
+  const skin = items.find((i) => i.id === 'skin');
+  skin.palettes.forEach((pal, i) => ['1', '2', '3', '4', '5'].forEach((k) => {
+    assert.ok(pal[k] !== undefined, `skin palettes[${i}] 缺 ${k}`);
+    assert.ok(Object.prototype.hasOwnProperty.call(CD_PAL, pal[k]) && !'12345'.includes(pal[k]), `skin palettes[${i}][${k}]=${pal[k]} 不在 CD_PAL`);
+  }));
+  const countIn = (rows, ch) => rows.join('').split(ch).length - 1;
+  // 正面有嘴（3）與腮紅（5）
+  ['3', '5'].forEach((ch) => assert.ok(countIn(skin.art.S.head, ch) >= 1, `skin S 頭部缺 ${ch}`));
+  // 背面無五官
+  ['N', 'NE'].forEach((f) => ['3', '5'].forEach((ch) => {
+    assert.strictEqual(countIn(skin.art[f].head, ch), 0, `skin ${f} 頭部不應有 ${ch}`);
+  }));
+}
+
+// 眼睛：每款都有高光（4）
+items.filter((i) => i.layer === 'eyes').forEach((it) => {
+  const n = (it.art.S.head || []).join('').split('4').length - 1;
+  assert.ok(n >= 1, `${it.id} 正面眼睛缺高光 4`);
 });
 
 console.log('crossdressing-items OK（' + items.length + ' 款）');
