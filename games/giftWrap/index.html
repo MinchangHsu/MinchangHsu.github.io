@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>包裝禮物</title>
+<style>
+  :root { --s: 5px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    height: 100dvh; background: #141b3a; display: flex; align-items: center; justify-content: center;
+    font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    touch-action: none; overscroll-behavior: none;
+  }
+  #stage { position: relative; width: calc(71 * var(--s)); height: calc(160 * var(--s)); }
+  #cv { display: block; width: 100%; height: 100%; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: none; }
+  #ui { position: absolute; inset: 0; pointer-events: none; }
+  .t { position: absolute; left: calc(5 * var(--s)); width: calc(61 * var(--s)); text-align: center;
+       color: #f7fbfc; font-weight: bold; white-space: nowrap; }
+  #t1 { top: calc(38.5 * var(--s)); height: calc(8 * var(--s)); line-height: calc(8 * var(--s)); font-size: calc(4.6 * var(--s)); color: #cfe0e8; }
+  #btn {
+    position: absolute; left: calc(14 * var(--s)); top: calc(118 * var(--s)); width: calc(43 * var(--s)); height: calc(10 * var(--s));
+    border: var(--s) solid #1a1226; background: #3f9b4f; color: #f7fbfc; font-weight: bold;
+    font-size: calc(4.6 * var(--s)); line-height: calc(8 * var(--s)); text-align: center; padding: 0;
+    box-shadow: inset 0 calc(-2 * var(--s)) 0 #256b3a; pointer-events: auto; cursor: pointer; border-radius: 0; font-family: inherit;
+  }
+  #btn:active { transform: translateY(var(--s)); }
+  #btn.start { left: calc(11 * var(--s)); top: calc(115 * var(--s)); width: calc(49 * var(--s)); height: calc(17 * var(--s));
+    background: #f6c33a; color: #1a1226; font-size: calc(6.4 * var(--s)); line-height: calc(14 * var(--s));
+    box-shadow: inset 0 calc(-2 * var(--s)) 0 #d98a1f; }
+  .lbl { position: absolute; top: calc(42.5 * var(--s)); height: calc(5 * var(--s)); line-height: calc(5 * var(--s));
+         font-size: calc(2.9 * var(--s)); font-weight: bold; color: #cfe0e8; text-align: center; white-space: nowrap; }
+  #lblL { left: calc(14 * var(--s)); width: calc(20 * var(--s)); }
+  #lblR { left: calc(36 * var(--s)); width: calc(21 * var(--s)); }
+  #info { position: absolute; inset: 0; background: #0f3b2a; border: var(--s) solid #1a1226; pointer-events: auto;
+          display: flex; flex-direction: column; align-items: center; padding: calc(8 * var(--s)) calc(5 * var(--s)) 0; color: #f7fbfc; font-weight: bold; }
+  #infoTitle { font-size: calc(6 * var(--s)); line-height: calc(9 * var(--s)); }
+  #infoNote { font-size: calc(2.6 * var(--s)); line-height: calc(3.4 * var(--s)); color: #a3b1bd; text-align: center; margin: calc(2 * var(--s)) 0 calc(3 * var(--s)); }
+  #infoList { width: 100%; flex: 1; overflow-y: auto; touch-action: pan-y; }
+  .row { display: flex; align-items: center; gap: calc(2 * var(--s)); height: calc(9 * var(--s)); margin-bottom: calc(1 * var(--s));
+         padding: 0 calc(2 * var(--s)); background: #0a281d; font-size: calc(3.7 * var(--s)); }
+  .row canvas { width: calc(9 * var(--s)); height: calc(9 * var(--s)); image-rendering: pixelated; flex: none; }
+  .row .nm { flex: 1; white-space: nowrap; }
+  .row .pc { color: #f6c33a; }
+  #infoOk { position: static; width: calc(43 * var(--s)); margin: calc(3 * var(--s)) 0 calc(5 * var(--s)); flex: none; height: calc(10 * var(--s)); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv" width="71" height="160"></canvas>
+  <div id="ui">
+    <div id="t1" class="t hidden"></div>
+    <div id="lblL" class="lbl hidden">累積禮物箱</div>
+    <div id="lblR" class="lbl hidden">可獲得獎勵</div>
+    <button id="btn" class="hidden"></button>
+    <div id="info" class="hidden">
+      <div id="infoTitle"></div>
+      <div id="infoNote"></div>
+      <div id="infoList"></div>
+      <button id="infoOk" class="hidden" style="display:block;border:var(--s) solid #1a1226;background:#3f9b4f;color:#f7fbfc;font-weight:bold;font-family:inherit;font-size:calc(4.6 * var(--s));padding:0;cursor:pointer;box-shadow:inset 0 calc(-2 * var(--s)) 0 #256b3a;border-radius:0">返回</button>
+    </div>
+  </div>
+</div>
+
+<script id="logic">
+// ===== 遊戲邏輯（純函式，不碰 DOM）=====
+// 規則：5×5 棋盤，每回合 3 個方塊（固定形狀、不可旋轉），共 5 回合 = 15 次放置。
+// 放滿一整行或一整列就消除；一般方塊每格 1 分，黃金方塊每格 5 分；1 分 = 1 個禮物箱。
+// 剩下的方塊都放不進棋盤 → 提前結算。
+var GW = { SIZE: 5, ROUNDS: 5, HAND: 3, GOLD_RATE: 0.2, GOLD_PTS: 5 };
+var SHAPES = [
+  { id: 's1', w: 1, h: 1, wt: 3, cells: [[0, 0]] },
+  { id: 'h2', w: 2, h: 1, wt: 3, cells: [[0, 0], [0, 1]] },
+  { id: 'v2', w: 1, h: 2, wt: 3, cells: [[0, 0], [1, 0]] },
+  { id: 'h3', w: 3, h: 1, wt: 2, cells: [[0, 0], [0, 1], [0, 2]] },
+  { id: 'v3', w: 1, h: 3, wt: 2, cells: [[0, 0], [1, 0], [2, 0]] },
+  { id: 'sq', w: 2, h: 2, wt: 2, cells: [[0, 0], [0, 1], [1, 0], [1, 1]] }
+];
+var KINDS = ['red', 'grn', 'wht'];
+
+function newBoard() {
+  var b = [];
+  for (var r = 0; r < GW.SIZE; r++) { b.push([]); for (var c = 0; c < GW.SIZE; c++) b[r].push(null); }
+  return b;
+}
+function pickShape(rnd) {
+  var total = 0, i;
+  for (i = 0; i < SHAPES.length; i++) total += SHAPES[i].wt;
+  var x = rnd() * total;
+  for (i = 0; i < SHAPES.length; i++) { x -= SHAPES[i].wt; if (x < 0) return SHAPES[i]; }
+  return SHAPES[SHAPES.length - 1];
+}
+// 一個方塊整塊同色；黃金方塊整塊都是黃金
+function newPiece(rnd) {
+  var shape = pickShape(rnd);
+  var kind = rnd() < GW.GOLD_RATE ? 'gld' : KINDS[Math.floor(rnd() * KINDS.length)];
+  return { shape: shape, kind: kind };
+}
+function newHand(rnd) {
+  var h = []; for (var i = 0; i < GW.HAND; i++) h.push(newPiece(rnd)); return h;
+}
+function canPlace(board, shape, r, c) {
+  for (var i = 0; i < shape.cells.length; i++) {
+    var rr = r + shape.cells[i][0], cc = c + shape.cells[i][1];
+    if (rr < 0 || cc < 0 || rr >= GW.SIZE || cc >= GW.SIZE || board[rr][cc]) return false;
+  }
+  return true;
+}
+function anyPlacement(board, shape) {
+  for (var r = 0; r < GW.SIZE; r++) for (var c = 0; c < GW.SIZE; c++) if (canPlace(board, shape, r, c)) return true;
+  return false;
+}
+function hasMove(board, hand) {
+  for (var i = 0; i < hand.length; i++) if (hand[i] && anyPlacement(board, hand[i].shape)) return true;
+  return false;
+}
+// 放下方塊並消除滿行／滿列；交會處的格子只算一次。回傳 { cleared:[{r,c,kind}], normal, gold }
+function applyPlace(board, piece, r, c) {
+  var i, j;
+  for (i = 0; i < piece.shape.cells.length; i++) board[r + piece.shape.cells[i][0]][c + piece.shape.cells[i][1]] = piece.kind;
+  var fullRows = [], fullCols = [];
+  for (i = 0; i < GW.SIZE; i++) {
+    var rf = true, cf = true;
+    for (j = 0; j < GW.SIZE; j++) { if (!board[i][j]) rf = false; if (!board[j][i]) cf = false; }
+    if (rf) fullRows.push(i);
+    if (cf) fullCols.push(i);
+  }
+  var cleared = [], normal = 0, gold = 0;
+  for (i = 0; i < GW.SIZE; i++) for (j = 0; j < GW.SIZE; j++) {
+    if (fullRows.indexOf(i) >= 0 || fullCols.indexOf(j) >= 0) {
+      var k = board[i][j];
+      cleared.push({ r: i, c: j, kind: k });
+      if (k === 'gld') gold += GW.GOLD_PTS; else normal += 1;
+    }
+  }
+  for (i = 0; i < cleared.length; i++) board[cleared[i].r][cleared[i].c] = null;
+  return { cleared: cleared, normal: normal, gold: gold };
+}
+function createGame(rnd) {
+  return { board: newBoard(), hand: newHand(rnd), round: 1, moves: 0, normal: 0, gold: 0, over: null };
+}
+// 放第 slot 個方塊到 (r,c)；不合法回傳 null。over: null | 'done'（15 次放完）| 'stuck'（放不下，提前結算）
+function play(st, slot, r, c, rnd) {
+  var p = st.hand[slot];
+  if (st.over || !p || !canPlace(st.board, p.shape, r, c)) return null;
+  var res = applyPlace(st.board, p, r, c);
+  st.normal += res.normal; st.gold += res.gold; st.moves++;
+  st.hand[slot] = null;
+  if (st.hand.every(function (x) { return !x; })) {
+    if (st.round >= GW.ROUNDS) st.over = 'done';
+    else { st.round++; st.hand = newHand(rnd); }
+  }
+  if (!st.over && !hasMove(st.board, st.hand)) st.over = 'stuck';
+  return res;
+}
+function totalBoxes(st) { return st.normal + st.gold; }
+
+// ===== 寶箱獎勵（機率單位 %，各表合計 100）=====
+var REWARDS = {
+  normal: [
+    { id: 'jelly', name: '果凍', qty: 10, pct: 16 }, { id: 'coin', name: '銀幣', qty: 3000, pct: 16 },
+    { id: 'gem', name: '鑽石', qty: 300, pct: 16 }, { id: 'ticket', name: '票券', qty: 3, pct: 16 },
+    { id: 'eye', name: '魔神石', qty: 3, pct: 16 }, { id: 'dust', name: '魔法粉末', qty: 10, pct: 16 },
+    { id: 'candy', name: '糖果', qty: 1, pct: 4, noQty: true }
+  ],
+  gold: [
+    { id: 'crystal', name: '共同解放石', qty: 10, pct: 15 }, { id: 'royal', name: '皇家果凍', qty: 10, pct: 15 },
+    { id: 'jelly', name: '果凍', qty: 100, pct: 10 }, { id: 'coin', name: '銀幣', qty: 30000, pct: 10 },
+    { id: 'gem', name: '鑽石', qty: 3000, pct: 10 }, { id: 'ticket', name: '票券', qty: 30, pct: 10 },
+    { id: 'eye', name: '魔神石', qty: 30, pct: 10 }, { id: 'dust', name: '魔法粉末', qty: 100, pct: 10 },
+    { id: 'candy', name: '糖果', qty: 1, pct: 10, noQty: true }
+  ]
+};
+var ITEM_ORDER = ['crystal', 'royal', 'jelly', 'coin', 'gem', 'ticket', 'eye', 'dust', 'candy'];
+function rollReward(tier, rnd) {
+  var t = REWARDS[tier], x = rnd() * 100;
+  for (var i = 0; i < t.length; i++) { x -= t[i].pct; if (x < 0) return t[i]; }
+  return t[t.length - 1];
+}
+// 依結算分數開箱：黃金箱 st.gold 個、一般箱 st.normal 個；黃金箱排前面。回傳 [{ tier, item }]
+function rollBoxes(st, rnd) {
+  var out = [], i;
+  for (i = 0; i < st.gold; i++) out.push({ tier: 'gold', item: rollReward('gold', rnd) });
+  for (i = 0; i < st.normal; i++) out.push({ tier: 'normal', item: rollReward('normal', rnd) });
+  return out;
+}
+// 同一種道具加總；回傳 [{ id, name, total, noQty }]，依 ITEM_ORDER 排序
+function sumRewards(boxes) {
+  var m = {};
+  boxes.forEach(function (b) {
+    var it = b.item; if (!m[it.id]) m[it.id] = { id: it.id, name: it.name, total: 0, noQty: !!it.noQty };
+    m[it.id].total += it.qty;
+  });
+  return ITEM_ORDER.filter(function (id) { return m[id]; }).map(function (id) { return m[id]; });
+}
+</script>
+
+<script id="art">
+// ===== 像素美術（自帶聖誕色票，不依賴共用 pixel.js）=====
+var PAL = {
+  K: '#1a1226', N: '#141b3a', n: '#222c5c', W: '#f7fbfc', w: '#cfe0e8', R: '#d9423f', r: '#8f2431', p: '#f08a8a',
+  G: '#3f9b4f', g: '#256b3a', F: '#0f3b2a', f: '#175238', Y: '#f6c33a', y: '#d98a1f', T: '#7b5a3c', t: '#4a2e24',
+  S: '#f1c9a0', M: '#a3b1bd', B: '#3b8fb0', V: '#7a4a8a', C: '#7ccbd6', L: '#c9b8f0', Q: '#f7c6d9'
+};
+var LW = 71, LH = 160;
+var FONT = {
+  '0': '01110 10001 10011 10101 11001 10001 01110', '1': '00100 01100 00100 00100 00100 00100 01110',
+  '2': '01110 10001 00001 00010 00100 01000 11111', '3': '11110 00001 00001 01110 00001 00001 11110',
+  '4': '00010 00110 01010 10010 11111 00010 00010', '5': '11111 10000 11110 00001 00001 10001 01110',
+  '6': '00110 01000 10000 11110 10001 10001 01110', '7': '11111 00001 00010 00100 01000 01000 01000',
+  '8': '01110 10001 10001 01110 10001 10001 01110', '9': '01110 10001 10001 01111 00001 00010 01100'
+};
+function mk(w, h, c) { var p = []; for (var y = 0; y < h; y++) { p.push([]); for (var x = 0; x < w; x++) p[y].push(c || '.'); } return { w: w, h: h, p: p }; }
+function set(g, x, y, c) { if (x >= 0 && y >= 0 && x < g.w && y < g.h) g.p[y][x] = c; }
+function rect(g, x, y, w, h, c) { for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) set(g, x + i, y + j, c); }
+function blit(g, rows, x, y) {
+  for (var j = 0; j < rows.length; j++) for (var i = 0; i < rows[j].length; i++) { var c = rows[j].charAt(i); if (c !== '.') set(g, x + i, y + j, c); }
+}
+function text(g, s, x, y, c, sh) {
+  s = String(s);
+  for (var pass = sh ? 0 : 1; pass < 2; pass++) {
+    for (var n = 0; n < s.length; n++) {
+      var f = FONT[s.charAt(n)].split(' ');
+      for (var j = 0; j < 7; j++) for (var i = 0; i < 5; i++) if (f[j].charAt(i) === '1') set(g, x + n * 6 + i, y + j + (pass === 0 ? 1 : 0), pass === 0 ? sh : c);
+    }
+  }
+}
+function textW(s) { return String(s).length * 6 - 1; }
+function paint(g) {
+  var cv = document.createElement('canvas'); cv.width = g.w; cv.height = g.h;
+  var ctx = cv.getContext('2d');
+  for (var y = 0; y < g.h; y++) for (var x = 0; x < g.w; x++) {
+    var c = g.p[y][x]; if (c === '.') continue;
+    ctx.fillStyle = PAL[c]; ctx.fillRect(x, y, 1, 1);
+  }
+  return cv;
+}
+// 糖果杖邊框面板
+function panel(g, x, y, w, h, fill) {
+  rect(g, x, y, w, h, 'K'); rect(g, x + 1, y + 1, w - 2, h - 2, 'W');
+  var i;
+  for (i = 1; i < w - 1; i++) if ((i >> 1) & 1) { set(g, x + i, y + 1, 'R'); set(g, x + i, y + h - 2, 'R'); }
+  for (i = 1; i < h - 1; i++) if ((i >> 1) & 1) { set(g, x + 1, y + i, 'R'); set(g, x + w - 2, y + i, 'R'); }
+  rect(g, x + 2, y + 2, w - 4, h - 4, fill || 'F');
+}
+var BLK = {
+  red: ['KKKKKKKK', 'KRRpRRpK', 'KRRpRRpK', 'KppppppK', 'KRRpRRpK', 'KRRpRRpK', 'KppppppK', 'KKKKKKKK'],
+  grn: ['KKKKKKKK', 'KGgGGgGK', 'KgGGgGGK', 'KGGgGGgK', 'KGgGGgGK', 'KgGGgGGK', 'KGGgGGgK', 'KKKKKKKK'],
+  wht: ['KKKKKKKK', 'KWWWWWWK', 'KWMWWMWK', 'KWWWWWWK', 'KWWMWWMK', 'KWWWWWWK', 'KMWWMWWK', 'KKKKKKKK'],
+  gld: ['KKKKKKKK', 'KYYYYYYK', 'KYYyyYYK', 'KYyYYyYK', 'KyyYYyyK', 'KYyyyyYK', 'KYYyyYYK', 'KKKKKKKK']
+};
+function block8(kind, flash) {
+  var g = mk(8, 8); blit(g, BLK[kind], 0, 0);
+  if (kind === 'gld') blit(g, ['..yy..', '.yYYy.', 'yYYYYy', '.yYYy.', '..yy..'], 1, 1);
+  if (flash) for (var y = 1; y < 7; y++) for (var x = 1; x < 7; x++) set(g, x, y, 'W');
+  return paint(g);
+}
+function block5(kind) {
+  var base = { red: 'R', grn: 'G', wht: 'W', gld: 'Y' }[kind], alt = { red: 'p', grn: 'g', wht: 'M', gld: 'y' }[kind];
+  var g = mk(5, 5, 'K'); rect(g, 1, 1, 3, 3, base); set(g, 2, 2, alt); set(g, 1, 3, alt); set(g, 3, 1, alt);
+  return paint(g);
+}
+function tree(g, x, y) {
+  var rows = ['........yy........', '.......yYYy.......', '........GG........', '.......GGGG.......', '......GGWGGG......', '.....GGGGGRGG.....', '......GGGGGG......', '.....GWGGGGGG.....', '....GGGGGRGGGG....', '...GGGGGGGGGWGG...', '.....GGGWGGGG.....', '...GGGGGGGGGGGG...', '..GGRGGGGWGGGGGG..', '.GGGGGGGGGGGGGGGG.', '........TT........'];
+  blit(g, rows, x, y);
+  for (var j = 0; j < 15; j++) for (var i = 0; i < 18; i++) if (g.p[y + j][x + i] === 'G' && (i + j) % 5 === 0) set(g, x + i, y + j, 'g');
+  var c = g.p.map(function (r) { return r.slice(); });
+  var solid = 'GgWRYyTSrpM';
+  for (var yy = y - 1; yy < y + 16; yy++) for (var xx = x - 1; xx < x + 19; xx++) {
+    if (xx < 0 || yy < 0 || xx >= g.w || yy >= g.h) continue;
+    if (solid.indexOf(c[yy][xx]) >= 0) continue;
+    var d = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (var k = 0; k < 4; k++) {
+      var nx = xx + d[k][0], ny = yy + d[k][1];
+      if (nx >= 0 && ny >= 0 && nx < g.w && ny < g.h && 'GgRYT'.indexOf(c[ny][nx]) >= 0 && 'tNnRr'.indexOf(c[yy][xx]) >= 0) { g.p[yy][xx] = 'K'; break; }
+    }
+  }
+}
+function santa(g, x, y) {
+  blit(g, ['.........rrrr.........', '......rrrRRRRrrr......', '....rrRRRRRRRRRRrr....', '...rRRRRRRRRRRRRRRr...', '..rRRRRRRRRRRRRRRRRr..',
+    '.WWWWWWWWWWWWWWWWWWWW.', '.WWWWWWWWWWWWWWWWWWWW.', '..WWWWSSSSSSSSSSWWWW..', '...WWWSKSSSSSSKSWWW...', '...WWWSSSSppSSSSWWW...',
+    '..WWWWWSSSSSSSSWWWWW..', '..WWWWWWWWWWWWWWWWWW..', '...WWWWWWWWWWWWWWWW...', '....WWWWWWWWWWWWWW....'], x, y);
+  rect(g, x + 9, y - 2, 4, 2, 'W');
+  blit(g, ['GGGG', 'GRRG', 'GGGG'], x - 4, y + 11);
+  blit(g, ['YYYY', 'YRRY', 'YYYY'], x + 24, y + 11);
+}
+// 道具圖示（9×9）
+var ICONS = {
+  jelly:   ['..KKKKK..', '.KYYYYYK.', 'KYYWYYYYK', 'KYYWYYYYK', 'KYYYYYYYK', 'KYKYYYKYK', 'KYKYYYKYK', 'KYYYYYYYK', '.KKKKKKK.'],
+  royal:   ['..KYYYK..', '.KQQQQQK.', 'KQQWQQQQK', 'KQQWQQQQK', 'KQQQQQQQK', 'KQKQQQKQK', 'KQKQQQKQK', 'KQQQQQQQK', '.KKKKKKK.'],
+  coin:    ['..KKKKK..', '.KMMMMMK.', 'KMWWWMMMK', 'KMWMMMMMK', 'KMWMMMMMK', 'KMMMMMMMK', 'KMMMMMMMK', '.KMMMMMK.', '..KKKKK..'],
+  gem:     ['..KKKKK..', '.KGGGGGK.', 'KGWWGGGgK', 'KGWGGGGgK', 'KGGGGGGgK', 'KGGGGGggK', 'KGgggggGK', '.KgggggK.', '..KKKKK..'],
+  ticket:  ['.......KK', '.....KKYK', '...KKYYYK', '..KYYWYYK', '.KYYWWYK.', 'KYYYWYYK.', 'KYYYYYK..', 'KYYYKK...', '.KKK.....'],
+  eye:     ['..KKKKK..', '.KRRRRRK.', 'KRWRKRRRK', 'KRRKKKRRK', 'KRRKKKRRK', 'KRRKKKRRK', 'KRRRKRRRK', '.KRRRRRK.', '..KKKKK..'],
+  dust:    ['.........', '....KKK..', '...KVLVK.', '..KVVVVVK', '.KVVLVVVK', 'KVVVVVLVK', 'KKKKKKKKK', 'KWWWWWWWK', '.KKKKKKK.'],
+  candy:   ['..KKKK...', '.KRWRWK..', '.KW..KRK.', '.KR...KK.', '.KW......', '.KR......', '.KW......', '.KR......', '..KK.....'],
+  crystal: ['...KKK...', '.KKCCCKK.', 'KCCWWCCCK', 'KCWCCCCCK', 'KKCCLLCKK', 'KCCCLLCCK', 'KCCCCCCCK', '.KKCCCKK.', '...KKK...']
+};
+function iconCanvas(id) { var g = mk(9, 9); blit(g, ICONS[id], 0, 0); return paint(g); }
+function openedBox(id, tier) { // 已開啟的箱子：邊框顏色表示一般／黃金，中間是該箱的道具
+  var g = mk(11, 11, tier === 'gold' ? 'Y' : 'K');
+  rect(g, 1, 1, 9, 9, 'F');
+  blit(g, ICONS[id], 1, 1);
+  return paint(g);
+}
+// 靜態場景（天空、樹、聖誕老人、窗簾、地板、統計面板外框、棋盤）
+function buildScene() {
+  var g = mk(LW, LH, 'N'), i, j;
+  for (i = 0; i < 44; i += 6) rect(g, 0, i, LW, 3, 'n');
+  [[5, 5], [20, 10], [44, 6], [60, 12], [34, 3], [10, 28]].forEach(function (s) { set(g, s[0], s[1], 'W'); });
+  rect(g, 0, 34, LW, 92, 't');
+  rect(g, 0, 124, LW, LH - 124, 'T');
+  for (i = 0; i < LW; i += 12) rect(g, i, 124, 1, LH - 124, 't');
+  rect(g, 0, 124, LW, 1, 'K');
+  [0, 1].forEach(function (side) {
+    var x0 = side ? 57 : 0;
+    rect(g, x0, 38, 14, 58, 'R');
+    for (i = 0; i < 14; i += 3) rect(g, x0 + i, 38, 1, 58, 'r');
+    for (j = 0; j < 6; j++) set(g, x0 + (side ? 0 : 13), 38 + j * 10, 'r');
+    rect(g, side ? 56 : 13, 38, 1, 58, 'K');
+    rect(g, x0, 35, 14, 4, 'r'); rect(g, x0, 38, 14, 1, 'K');
+  });
+  tree(g, 2, 15); tree(g, 53, 15); santa(g, 20, 15);
+  // 統計面板（外框；內容依畫面另畫）
+  panel(g, 12, 40, 47, 20, 'F');
+  rect(g, 34, 43, 1, 14, 'g');
+  // 棋盤
+  panel(g, 11, 62, 49, 49, 'F');
+  for (i = 0; i < 5; i++) for (j = 0; j < 5; j++) rect(g, BOARD_X + j * 9, BOARD_Y + i * 9, 8, 8, 'f');
+  return g;
+}
+function buildTray() { var g = mk(49, 20, '.'); panel(g, 0, 0, 49, 20, 't'); return paint(g); }
+function buildGiftIcon(body, ribbon) { // 開始畫面「可獲得獎勵」的禮物圖示（右上角 ? 小標）
+  var g = mk(9, 9, 'K'); rect(g, 1, 1, 7, 7, 'Y'); rect(g, 2, 4, 5, 3, body); rect(g, 2, 4, 5, 1, 'K');
+  rect(g, 4, 3, 1, 4, ribbon); set(g, 3, 2, ribbon); set(g, 5, 2, ribbon);
+  rect(g, 6, 0, 3, 3, 'K'); set(g, 7, 1, 'M');
+  return paint(g);
+}
+function buildHome() {
+  var g = mk(11, 10, '.');
+  blit(g, ['.....K.....', '....KMK....', '...KMMMK...', '..KMMMMMK..', '.KMMMMMMMK.', 'KKMMMMMMMKK', '.KMMKKKMMK.', '.KMMKVKMMK.', '.KMMKVKMMK.', '.KKKKKKKKK.'], 0, 0);
+  return paint(g);
+}
+function buildBox(state) { // 'closed' | 'gold' | 'open'
+  var g = mk(11, 11, 'K');
+  rect(g, 1, 1, 9, 9, state === 'gold' ? 'Y' : (state === 'open' ? 'F' : 'w'));
+  if (state === 'open') { rect(g, 3, 6, 5, 3, 'y'); set(g, 5, 4, 'W'); set(g, 4, 3, 'Y'); set(g, 6, 3, 'Y'); set(g, 5, 2, 'Y'); return paint(g); }
+  var body = state === 'gold' ? 'y' : 'R';
+  rect(g, 2, 4, 7, 5, body); rect(g, 2, 4, 7, 1, 'K'); rect(g, 2, 8, 7, 1, 'K'); rect(g, 5, 3, 1, 6, state === 'gold' ? 'Y' : 'G');
+  [3, 4, 6, 7].forEach(function (x) { set(g, x, 2, state === 'gold' ? 'W' : 'G'); });
+  return paint(g);
+}
+function buildDim() { // 變暗：棋盤格點陣（不用半透明）
+  var g = mk(LW, LH, '.');
+  for (var y = 0; y < LH; y++) for (var x = 0; x < LW; x++) if ((x + y) % 2 === 0) g.p[y][x] = 'K';
+  return paint(g);
+}
+var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
+</script>
+
+<script id="main">
+(function () {
+  var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  var t1 = document.getElementById('t1'), btn = document.getElementById('btn');
+  var lblL = document.getElementById('lblL'), lblR = document.getElementById('lblR');
+  var info = document.getElementById('info'), infoTitle = document.getElementById('infoTitle'), infoNote = document.getElementById('infoNote');
+  var infoList = document.getElementById('infoList'), infoOk = document.getElementById('infoOk');
+
+  var scene = paint(buildScene()), dim = buildDim(), homeIcon = buildHome(), tray = buildTray();
+  var giftN = buildGiftIcon('R', 'G'), giftG = buildGiftIcon('y', 'Y');
+  var spr8 = {}, spr8f = {}, spr5 = {};
+  ['red', 'grn', 'wht', 'gld'].forEach(function (k) { spr8[k] = block8(k); spr8f[k] = block8(k, true); spr5[k] = block5(k); });
+  var boxes = { closed: buildBox('closed'), gold: buildBox('gold') };
+  var openCache = {};
+  function openSprite(id, tier) { var k = id + tier; return openCache[k] || (openCache[k] = openedBox(id, tier)); }
+  var iconCache = {};
+  function iconOf(id) { return iconCache[id] || (iconCache[id] = iconCanvas(id)); }
+
+  var st, screen = 'start', fx, drag, resultAt, boxState, boxReward, openedCount, boxList, raf = 0, counted = false;
+  var SLOT_X = [21, 35.5, 50];
+  var TRAY_Y = 124;
+  var LIFT = 14;
+  var VIEW_Y = 53, VIEW_H = 40, ROW = 13;
+  var scrollY = 0, sc = null;
+  var KEY = 'giftWrap.totalBoxes';
+  var DECOR = [[1, 2, 'wht'], [1, 3, 'red'], [2, 3, 'red'], [2, 4, 'grn'], [3, 4, 'grn'], [3, 3, 'red'], [4, 4, 'grn'], [4, 0, 'red'], [2, 2, 'wht']];
+
+  function getTotal() { try { return parseInt(localStorage.getItem(KEY), 10) || 0; } catch (e) { return 0; } }
+  function addTotal(n) { try { localStorage.setItem(KEY, String(getTotal() + n)); } catch (e) {} }
+
+  function rowsOf() { return Math.ceil(boxList.length / 4); }
+  function maxScroll() { return Math.max(0, rowsOf() * ROW + 1 - VIEW_H); }
+  function setScroll(v) { scrollY = Math.max(0, Math.min(maxScroll(), Math.round(v))); kick(); }
+  function boxPos(i) { return { x: 10 + (i % 4) * ROW, y: 54 + Math.floor(i / 4) * ROW - scrollY }; }
+
+  // ---- 畫面切換 ----
+  function hideAll() { t1.classList.add('hidden'); btn.classList.add('hidden'); lblL.classList.add('hidden'); lblR.classList.add('hidden'); btn.className = 'hidden'; btn.removeAttribute('data-mode'); }
+  function toStart() {
+    screen = 'start'; hideAll(); drag = null; fx = []; resultAt = 0;
+    lblL.classList.remove('hidden'); lblR.classList.remove('hidden');
+    btn.textContent = '遊玩'; btn.className = 'start'; btn.setAttribute('data-mode', 'start');
+    kick();
+  }
+  function startGame() {
+    st = createGame(Math.random); screen = 'play'; fx = []; drag = null; resultAt = 0; counted = false;
+    hideAll(); kick();
+  }
+
+  // ---- 版面 ----
+  var S = 5;
+  function layout() {
+    S = Math.max(2, Math.floor(Math.min(window.innerWidth / LW, window.innerHeight / LH)));
+    document.documentElement.style.setProperty('--s', S + 'px');
+  }
+  function toLogic(e) {
+    var r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / S, y: (e.clientY - r.top) / S };
+  }
+
+  // ---- 繪製 ----
+  var numCache = {};
+  function numCanvas(n) {
+    var k = String(n); if (!numCache[k]) { var g = mk(textW(k) + 1, 8, '.'); text(g, k, 0, 0, 'W', 'K'); numCache[k] = paint(g); }
+    return numCache[k];
+  }
+  function numAt(n, cx, y) { var c = numCanvas(n); ctx.drawImage(c, Math.round(cx - c.width / 2), y); }
+  function drawPips() {
+    ctx.fillStyle = PAL.K; ctx.fillRect(21, 31, 29, 7);
+    ctx.fillStyle = PAL.F; ctx.fillRect(22, 32, 27, 5);
+    for (var i = 0; i < GW.ROUNDS; i++) {
+      var r = i + 1;
+      ctx.fillStyle = r < st.round ? PAL.M : (r === st.round ? PAL.Y : PAL.g);
+      ctx.fillRect(24 + i * 5, 33, 3, 3);
+    }
+  }
+  function slotOrigin(i, p) { return { x: Math.round(SLOT_X[i] - p.shape.w * 5 / 2), y: Math.round(TRAY_Y - p.shape.h * 5 / 2) }; }
+  function target() {
+    if (!drag) return null;
+    var p = st.hand[drag.slot], w = p.shape.w * PITCH, h = p.shape.h * PITCH;
+    var left = drag.x - w / 2, top = drag.y - LIFT - h;
+    var c = Math.round((left - BOARD_X) / PITCH), r = Math.round((top - BOARD_Y) / PITCH);
+    return { r: r, c: c, left: left, top: top, ok: canPlace(st.board, p.shape, r, c) };
+  }
+  var GIFT_N = { x: 37, y: 48 }, GIFT_G = { x: 46, y: 48 };
+  function drawStart() {
+    ctx.drawImage(scene, 0, 0);
+    ctx.drawImage(homeIcon, 2, 2);
+    numAt(getTotal(), 24, 49);
+    ctx.drawImage(giftN, GIFT_N.x, GIFT_N.y); ctx.drawImage(giftG, GIFT_G.x, GIFT_G.y);
+    DECOR.forEach(function (d) { ctx.drawImage(spr8[d[2]], BOARD_X + d[1] * PITCH, BOARD_Y + d[0] * PITCH); });
+  }
+  function drawPlay(now) {
+    ctx.drawImage(scene, 0, 0);
+    ctx.drawImage(homeIcon, 2, 2);
+    drawPips();
+    // 統計：一般／黃金禮物數
+    ctx.drawImage(statIcons.n, 22, 43);
+    ctx.drawImage(statIcons.g, 43, 43);
+    numAt(st.normal, 24, 49); numAt(st.gold, 46, 49);
+    ctx.drawImage(tray, 11, 114);
+    var i, j;
+    for (i = 0; i < GW.SIZE; i++) for (j = 0; j < GW.SIZE; j++) {
+      var k = st.board[i][j]; if (k) ctx.drawImage(spr8[k], BOARD_X + j * PITCH, BOARD_Y + i * PITCH);
+    }
+    fx = fx.filter(function (f) { return now - f.t0 < 360; });
+    fx.forEach(function (f) {
+      var on = Math.floor((now - f.t0) / 60) % 2 === 0;
+      ctx.drawImage(on ? spr8f[f.kind] : spr8[f.kind], BOARD_X + f.c * PITCH, BOARD_Y + f.r * PITCH);
+    });
+    var t = target();
+    if (t && t.ok) {
+      var p0 = st.hand[drag.slot];
+      ctx.fillStyle = PAL.G;
+      p0.shape.cells.forEach(function (cl) {
+        var x0 = BOARD_X + (t.c + cl[1]) * PITCH, y0 = BOARD_Y + (t.r + cl[0]) * PITCH;
+        for (var y = 0; y < 8; y++) for (var x = 0; x < 8; x++) if ((x + y) % 2 === 0) ctx.fillRect(x0 + x, y0 + y, 1, 1);
+      });
+    }
+    st.hand.forEach(function (p, s) {
+      if (!p || (drag && drag.slot === s)) return;
+      var o = slotOrigin(s, p);
+      p.shape.cells.forEach(function (cl) { ctx.drawImage(spr5[p.kind], o.x + cl[1] * 5, o.y + cl[0] * 5); });
+    });
+    if (drag) {
+      var p = st.hand[drag.slot], bx = Math.round(drag.x - p.shape.w * PITCH / 2), by = Math.round(drag.y - LIFT - p.shape.h * PITCH);
+      p.shape.cells.forEach(function (cl) { ctx.drawImage(spr8[p.kind], bx + cl[1] * PITCH, by + cl[0] * PITCH); });
+    }
+  }
+  var statIcons = (function () {
+    var a = mk(5, 3, '.'), b = mk(5, 3, '.');
+    blit(a, ['.GGG.', 'GRRRG', 'GGRGG'], 0, 0); blit(b, ['.YYY.', 'YyyyY', 'YYyYY'], 0, 0);
+    return { n: paint(a), g: paint(b) };
+  })();
+  function drawResult() {
+    ctx.drawImage(scene, 0, 0);
+    ctx.drawImage(dim, 0, 0);
+    panel2();
+    var n = boxList.length;
+    ctx.save(); ctx.beginPath(); ctx.rect(7, VIEW_Y, 57, VIEW_H); ctx.clip();
+    for (var i = 0; i < n; i++) {
+      var o = boxPos(i);
+      if (o.y > VIEW_Y + VIEW_H || o.y + 11 < VIEW_Y) continue;
+      ctx.drawImage(boxState[i] === 'open' ? openSprite(boxReward[i].item.id, boxReward[i].tier) : boxes[boxState[i]], o.x, o.y);
+    }
+    ctx.restore();
+    var ms = maxScroll();
+    if (ms > 0) {
+      var th = Math.max(5, Math.round(VIEW_H * VIEW_H / (rowsOf() * ROW + 1)));
+      ctx.fillStyle = PAL.g; ctx.fillRect(61, VIEW_Y, 2, VIEW_H);
+      ctx.fillStyle = PAL.Y; ctx.fillRect(61, VIEW_Y + Math.round((VIEW_H - th) * scrollY / ms), 2, th);
+    }
+    ctx.drawImage(homeIcon, 2, 2);
+  }
+  var resultPanel = null;
+  function panel2() {
+    if (!resultPanel) {
+      var g = mk(61, 106, '.'); panel(g, 0, 0, 61, 106, 'F');
+      for (var i = 0; i < 57; i += 2) set(g, 2 + i, 2, 'W');
+      rect(g, 4, 19, 53, 1, 'g'); rect(g, 4, 66, 53, 1, 'g');
+      resultPanel = paint(g);
+    }
+    ctx.drawImage(resultPanel, 5, 30);
+  }
+  function render(now) {
+    if (screen === 'play') drawPlay(now); else if (screen === 'start') drawStart(); else drawResult();
+  }
+  function animating() { return fx.length > 0 || (screen === 'play' && st.over && !resultAt); }
+  function frame(now) {
+    raf = 0;
+    if (screen === 'play' && st.over && !resultAt) resultAt = now + 700;
+    if (screen === 'play' && resultAt && now >= resultAt) toResult();
+    render(now);
+    if (animating() || (screen === 'play' && resultAt)) kick();
+  }
+  function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+
+  // ---- 獎勵資訊／結算彈窗 ----
+  function rowEl(id, name, right) {
+    var d = document.createElement('div'); d.className = 'row';
+    var c = document.createElement('canvas'); c.width = 9; c.height = 9;
+    c.getContext('2d').drawImage(iconOf(id), 0, 0); d.appendChild(c);
+    var n = document.createElement('span'); n.className = 'nm'; n.textContent = name; d.appendChild(n);
+    var r = document.createElement('span'); r.className = 'pc'; r.textContent = right; d.appendChild(r);
+    return d;
+  }
+  function openInfo(tier) {
+    infoTitle.textContent = tier === 'gold' ? '聖誕節黃金寶箱' : '聖誕節寶箱';
+    infoNote.textContent = '機率以小數點後 2 位標示';
+    infoList.innerHTML = '';
+    REWARDS[tier].forEach(function (it) {
+      infoList.appendChild(rowEl(it.id, it.name + (it.noQty ? '' : ' x' + it.qty), it.pct.toFixed(2) + '%'));
+    });
+    infoOk.textContent = '返回'; infoOk.classList.remove('hidden'); infoOk.onclick = closeInfo;
+    info.classList.remove('hidden');
+  }
+  function openSummary() {
+    infoTitle.textContent = '獲得！';
+    infoNote.textContent = '共開啟 ' + boxList.length + ' 個禮物箱';
+    infoList.innerHTML = '';
+    sumRewards(boxReward).forEach(function (r) {
+      infoList.appendChild(rowEl(r.id, r.name, 'x' + r.total));
+    });
+    infoOk.textContent = '確定'; infoOk.classList.remove('hidden'); infoOk.onclick = closeInfo;
+    info.classList.remove('hidden');
+  }
+  function closeInfo() { info.classList.add('hidden'); }
+
+  // ---- 結算 ----
+  function toResult() {
+    screen = 'result'; resultAt = 0; drag = null; fx = []; hideAll();
+    var total = totalBoxes(st);
+    if (!counted) { counted = true; addTotal(total); }
+    boxReward = rollBoxes(st, Math.random);
+    boxList = boxReward; boxState = []; openedCount = 0; scrollY = 0; sc = null;
+    for (var i = 0; i < total; i++) boxState.push(boxReward[i].tier === 'gold' ? 'gold' : 'closed');
+    t1.textContent = '共獲得 ' + total + ' 個禮物箱！'; t1.classList.remove('hidden');
+    if (total === 0) { setAgain(); } else { btn.textContent = '一次開啟'; btn.className = ''; btn.setAttribute('data-mode', 'open'); }
+    kick();
+  }
+  function setAgain() { btn.textContent = '再玩一次'; btn.className = ''; btn.setAttribute('data-mode', 'again'); }
+  function openBox(i) {
+    if (boxState[i] === 'open') return;
+    boxState[i] = 'open'; openedCount++;
+    if (openedCount >= boxList.length) finishOpen();
+    kick();
+  }
+  function finishOpen() { setAgain(); openSummary(); }
+  btn.addEventListener('click', function () {
+    var m = btn.getAttribute('data-mode');
+    if (m === 'start') { startGame(); return; }
+    if (m === 'again') { toStart(); return; }
+    for (var i = 0; i < boxList.length; i++) if (boxState[i] !== 'open') { boxState[i] = 'open'; openedCount++; }
+    finishOpen(); kick();
+  });
+
+  // ---- 輸入 ----
+  function inHome(p) { return p.x >= 0 && p.x <= 14 && p.y >= 0 && p.y <= 14; }
+  function inRect(p, o) { return p.x >= o.x - 1 && p.x < o.x + 10 && p.y >= o.y - 2 && p.y < o.y + 10; }
+  cv.addEventListener('pointerdown', function (e) {
+    var p = toLogic(e);
+    if (inHome(p)) { location.href = '../index.html'; return; }
+    if (screen === 'start') {
+      if (inRect(p, GIFT_N)) openInfo('normal'); else if (inRect(p, GIFT_G)) openInfo('gold');
+      return;
+    }
+    if (screen === 'result') {
+      if (p.x >= 7 && p.x < 64 && p.y >= VIEW_Y && p.y < VIEW_Y + VIEW_H) {
+        sc = { id: e.pointerId, y0: p.y, s0: scrollY, moved: false, px: p.x, py: p.y };
+        try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      return;
+    }
+    if (st.over || resultAt) return;
+    if (p.y < 112 || p.y > 136) return;
+    for (var s = 0; s < GW.HAND; s++) {
+      if (st.hand[s] && Math.abs(p.x - SLOT_X[s]) <= 7.25) {
+        drag = { slot: s, x: p.x, y: p.y, id: e.pointerId };
+        try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+        e.preventDefault(); kick(); return;
+      }
+    }
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (sc && e.pointerId === sc.id) {
+      var q = toLogic(e);
+      if (Math.abs(q.y - sc.y0) > 1.5) sc.moved = true;
+      if (sc.moved) setScroll(sc.s0 - (q.y - sc.y0));
+      return;
+    }
+    if (!drag || e.pointerId !== drag.id) return;
+    var p = toLogic(e); drag.x = p.x; drag.y = p.y; kick();
+  });
+  function drop(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var t = target(), slot = drag.slot;
+    drag = null;
+    if (e.type === 'pointerup' && t && t.ok) {
+      var res = play(st, slot, t.r, t.c, Math.random);
+      if (res) { var now = performance.now(); res.cleared.forEach(function (c) { fx.push({ r: c.r, c: c.c, kind: c.kind, t0: now }); }); }
+    }
+    kick();
+  }
+  function scEnd(e) {
+    if (!sc || e.pointerId !== sc.id) return false;
+    var t = sc; sc = null;
+    if (e.type === 'pointerup' && !t.moved) {
+      for (var i = 0; i < boxList.length; i++) {
+        var o = boxPos(i);
+        if (t.px >= o.x && t.px < o.x + 11 && t.py >= o.y && t.py < o.y + 11) { openBox(i); break; }
+      }
+    }
+    return true;
+  }
+  cv.addEventListener('pointerup', function (e) { if (!scEnd(e)) drop(e); });
+  cv.addEventListener('pointercancel', function (e) { if (!scEnd(e)) drop(e); });
+  cv.addEventListener('wheel', function (e) {
+    if (screen !== 'result') return;
+    e.preventDefault(); setScroll(scrollY + (e.deltaY > 0 ? ROW : -ROW) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 60)));
+  }, { passive: false });
+  window.addEventListener('resize', function () { layout(); kick(); });
+
+  layout(); toStart();
+})();
+</script>
+</body>
+</html>
