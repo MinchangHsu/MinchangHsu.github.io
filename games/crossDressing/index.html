@@ -114,6 +114,7 @@
   #stack { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s) * 2) calc(var(--s) * 2); }
   .lay { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 1.5); font-weight: bold; }
   .lay .tb { width: calc(20 * var(--s)); height: calc(26 * var(--s)); background: var(--cd-A, #d6ecf5); border: var(--s) solid var(--cd-n, #a894c0); display: flex; align-items: center; justify-content: center; }
+  .lgrp { display: flex; align-items: center; gap: calc(var(--s) * 2); }
   .plus { font-size: calc(var(--fs) * 1.6); font-weight: bold; color: var(--cd-o, #7e6a9e); padding-bottom: calc(var(--fs) * 1.5); }
 
   #foot {
@@ -157,7 +158,7 @@
       </div></div>
       <button id="tr" class="k arrow" aria-label="向右轉"></button>
     </div>
-    <div id="dirRow"><i class="dia"></i><div id="dirTag" class="plate" aria-live="polite">正面</div><i class="dia"></i></div>
+    <div id="dirRow"><i class="dia"></i><div id="dirTag" class="plate">正面</div><i class="dia"></i></div>
     <div class="ctl">
       <span class="chip" data-icon="motion">動作</span>
       <button class="k mo on" data-m="stand">站</button>
@@ -175,7 +176,7 @@
 
   <section id="wardrobe" class="pane">
     <div class="ptitle plate" data-icon="hair">衣櫃<small id="combo"></small></div>
-    <div id="tabs" role="tablist"></div>
+    <div id="tabs"></div>
     <div id="cards"></div>
     <div id="colName" class="colbar">顏色：</div>
     <div id="swatches"></div>
@@ -274,7 +275,6 @@
     b.appendChild(document.createTextNode(muted ? '靜音' : '聲音'));
     b.classList.toggle('on', !muted);
     b.setAttribute('aria-label', muted ? '開啟聲音' : '關閉聲音');
-    b.setAttribute('aria-pressed', muted ? 'true' : 'false');
   }
   CD.paint($('furn'), CD_ART.furniture());
 
@@ -339,7 +339,7 @@
     var box = $('tabs'); box.innerHTML = '';
     TABS.forEach(function (layer, i) {
       var b = el('button', 'k' + (i === st.tab ? ' on' : ''));
-      b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === st.tab ? 'true' : 'false');
+      b.setAttribute('aria-pressed', i === st.tab ? 'true' : 'false');
       b.appendChild(icon(layer)); b.appendChild(document.createTextNode(NAME[layer]));
       b.addEventListener('click', function () { ensureAudio(); st.tab = i; tick(); buildTabs(); buildWardrobe(); });
       box.appendChild(b);
@@ -374,8 +374,11 @@
     }
     var it = cur.id && findItem(cur.id), sw = $('swatches');
     sw.innerHTML = '';
-    $('colName').textContent = NAME[layer] + (it ? '：' + it.name + '　顏色：' + colorNames(it)[cur.color] : '：無');
-    if (it) it.palettes.forEach(function (map, i) {
+    // 款式名與層名重複（或該層只有一款）時只寫色名，例：「膚色：桃膚」
+    var bare = list.length === 1 || (it && it.name === NAME[layer]);
+    $('colName').textContent = NAME[layer] + '：' + (!it ? '無' : (bare ? '' : it.name + '　顏色：') + colorNames(it)[cur.color]);
+    // 只有一款時卡片已是色票，不再重複色票列
+    if (it && list.length > 1) it.palettes.forEach(function (map, i) {
       var b = el('button', 'sw' + (cur.color === i ? ' on' : ''));
       b.style.setProperty('--c', CD_PAL[midKey(map)]);
       b.setAttribute('aria-label', '顏色 ' + colorNames(it)[i]);
@@ -398,11 +401,13 @@
   function buildLayers() {
     var box = $('stack'); box.innerHTML = '';
     CD.LAYERS.forEach(function (layer, i) {
-      if (i) box.appendChild(el('span', 'plus', '＋'));
+      // ＋ 與後一格包成一組，換行時不會留在行尾
+      var grp = el('div', 'lgrp');
+      if (i) grp.appendChild(el('span', 'plus', '＋'));
       var d = el('div', 'lay'), tb = el('span', 'tb'), s = sel[layer];
       if (s && s.id) tb.appendChild(thumb(layer, s.id, s.color, true));
       d.appendChild(tb); d.appendChild(el('span', '', NAME[layer]));
-      box.appendChild(d);
+      grp.appendChild(d); box.appendChild(grp);
     });
   }
 
@@ -421,7 +426,7 @@
     stats.layouts++;
     S = Math.min(5, PX.pickScale(2, 320, 240));
     root.style.setProperty('--s', S + 'px');   // pickScale 寫入的是未封頂值，這裡改回封頂後的 S
-    root.style.setProperty('--ts', Math.min(6, S + 1) + 'px');
+    root.style.setProperty('--ts', Math.min(5, S + 1) + 'px');
     root.style.setProperty('--is', Math.max(1, Math.round(S * 0.6)) + 'px');
     // 木架：填滿標題牌與按鈕之間
     var sc = Math.min(200, Math.floor($('shelfBox').clientWidth / S));
