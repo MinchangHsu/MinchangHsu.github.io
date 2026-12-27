@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const html = fs.readFileSync(path.join(__dirname, '../games/giftWrap/index.html'), 'utf8');
 const m = html.match(/<script id="logic">([\s\S]*?)<\/script>/);
 assert.ok(m, 'missing <script id="logic">');
-const L = new Function(m[1] + '\nreturn { GW, SHAPES, newBoard, newPiece, newHand, canPlace, anyPlacement, hasMove, applyPlace, createGame, play, totalBoxes, REWARDS, ITEM_ORDER, rollReward, rollBoxes, sumRewards, fireworkLevel };')();
+const L = new Function(m[1] + '\nreturn { GW, SHAPES, newBoard, newPiece, newHand, canPlace, anyPlacement, hasMove, applyPlace, createGame, play, totalBoxes, REWARDS, ITEM_ORDER, rollReward, rollBoxes, sumRewards, fireworkLevel, DIFFICULTY };')();
 const { GW, SHAPES, newBoard, newPiece, newHand, canPlace, hasMove, applyPlace, createGame, play, totalBoxes } = L;
 const shape = id => SHAPES.find(s => s.id === id);
 
@@ -83,7 +83,7 @@ for (let seed = 1; seed <= 200; seed++) {
   }
   assert.ok(st.over === 'done' || st.over === 'stuck');
   assert.ok(st.moves <= GW.ROUNDS * GW.HAND);
-  if (st.over === 'done') assert.strictEqual(st.moves, 15);
+  if (st.over === 'done') assert.strictEqual(st.moves, st.rounds * 3);
   assert.strictEqual(st.normal, normal); assert.strictEqual(st.gold, gold);
   assert.strictEqual(totalBoxes(st), normal + gold);
   assert.strictEqual(play(st, 0, 0, 0, rnd), null, '結束後不可再放');
@@ -118,5 +118,25 @@ for (let seed = 1; seed <= 200; seed++) {
   assert.strictEqual(fireworkLevel(0), 0);
   const seq = [1, 4, 5, 9, 10, 19, 20, 39, 40, 500].map(fireworkLevel);
   assert.deepStrictEqual(seq, [1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+}
+// 難度：回合數與黃金機率；未知難度退回中等
+{
+  const { DIFFICULTY } = L;
+  assert.deepStrictEqual(Object.keys(DIFFICULTY), ['easy', 'normal', 'hard']);
+  assert.strictEqual(createGame(mulberry32(1), 'easy').rounds, 5);
+  assert.strictEqual(createGame(mulberry32(1), 'hard').rounds, 4);
+  assert.strictEqual(createGame(mulberry32(1)).rounds, 5);
+  assert.strictEqual(createGame(mulberry32(1), 'x').rounds, 5);
+  for (const d of ['easy', 'normal', 'hard']) {
+    const rnd = mulberry32(11); let gold = 0; const N = 6000;
+    for (let i = 0; i < N; i++) if (newPiece(rnd, DIFFICULTY[d].goldRate).kind === 'gld') gold++;
+    assert.ok(Math.abs(gold / N - DIFFICULTY[d].goldRate) < 0.03, d + ' gold ' + gold / N);
+  }
+  // 各難度打完整局，步數 = 回合數 × 3（或放不下提前結束）
+  for (const d of ['easy', 'hard']) {
+    const rnd = mulberry32(5), st = createGame(rnd, d); let g = 0;
+    while (!st.over && g++ < 200) { outer: for (let s = 0; s < 3; s++) { if (!st.hand[s]) continue; for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if (play(st, s, r, c, rnd)) break outer; } }
+    assert.ok(st.over); assert.ok(st.moves <= st.rounds * 3);
+  }
 }
 console.log('giftwrap-logic: all passed');
