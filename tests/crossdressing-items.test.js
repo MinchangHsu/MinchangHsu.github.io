@@ -115,4 +115,19 @@ items.filter((i) => i.layer === 'eyes').forEach((it) => {
   assert.ok(n >= 1, `${it.id} 正面眼睛缺高光 4`);
 });
 
+// 雜點：每款每朝向每部位，不得有四鄰（同部位格內）全為 '.' 的孤立格
+// 允許清單（刻意的單格）：目前無
+const LONE_OK = new Set([]);
+items.forEach((it) => Object.keys(it.art).forEach((f) => Object.keys(it.art[f]).forEach((p) => {
+  const rows = it.art[f][p];
+  rows.forEach((r, y) => [...r].forEach((c, x) => {
+    if (c === '.') return;
+    const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+      const row = rows[y + dy];
+      return row !== undefined && row[x + dx] !== undefined && row[x + dx] !== '.';
+    });
+    assert.ok(nb || LONE_OK.has(`${it.id}/${f}/${p}/${x},${y}`), `${it.id} ${f}/${p} (${x},${y}) 孤立格 ${c}`);
+  }));
+})));
+
 console.log('crossdressing-items OK（' + items.length + ' 款）');
