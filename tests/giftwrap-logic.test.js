@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const html = fs.readFileSync(path.join(__dirname, '../games/giftWrap/index.html'), 'utf8');
 const m = html.match(/<script id="logic">([\s\S]*?)<\/script>/);
 assert.ok(m, 'missing <script id="logic">');
-const L = new Function(m[1] + '\nreturn { GW, SHAPES, newBoard, newPiece, newHand, canPlace, anyPlacement, hasMove, applyPlace, createGame, play, totalBoxes, REWARDS, ITEM_ORDER, rollReward, rollBoxes, sumRewards };')();
+const L = new Function(m[1] + '\nreturn { GW, SHAPES, newBoard, newPiece, newHand, canPlace, anyPlacement, hasMove, applyPlace, createGame, play, totalBoxes, REWARDS, ITEM_ORDER, rollReward, rollBoxes, sumRewards, fireworkLevel };')();
 const { GW, SHAPES, newBoard, newPiece, newHand, canPlace, hasMove, applyPlace, createGame, play, totalBoxes } = L;
 const shape = id => SHAPES.find(s => s.id === id);
 
@@ -111,5 +111,12 @@ for (let seed = 1; seed <= 200; seed++) {
   const sums = sumRewards(boxes);
   assert.strictEqual(sums.reduce((a, x) => a + x.total, 0), boxes.reduce((a, b) => a + b.item.qty, 0));
   assert.deepStrictEqual(sums.map(x => x.id), ITEM_ORDER.filter(id => sums.some(x => x.id === id)));
+}
+// 煙火等級隨開箱數遞增，1~5 級，0 箱不放
+{
+  const { fireworkLevel } = L;
+  assert.strictEqual(fireworkLevel(0), 0);
+  const seq = [1, 4, 5, 9, 10, 19, 20, 39, 40, 500].map(fireworkLevel);
+  assert.deepStrictEqual(seq, [1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
 }
 console.log('giftwrap-logic: all passed');

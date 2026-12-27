@@ -65,6 +65,9 @@
   </div>
 </div>
 
+<script src="../shared/pixel.js"></script>
+<script src="../shared/fx.js"></script>
+
 <script id="logic">
 // ===== 遊戲邏輯（純函式，不碰 DOM）=====
 // 規則：5×5 棋盤，每回合 3 個方塊（固定形狀、不可旋轉），共 5 回合 = 15 次放置。
@@ -157,6 +160,9 @@ function play(st, slot, r, c, rnd) {
   return res;
 }
 function totalBoxes(st) { return st.normal + st.gold; }
+
+// 一次開啟的箱子數 → 煙火等級（0 = 不放；1~5 對應 shared/fx.js 的 FX_LEVELS）
+function fireworkLevel(n) { return n <= 0 ? 0 : n < 5 ? 1 : n < 10 ? 2 : n < 20 ? 3 : n < 40 ? 4 : 5; }
 
 // ===== 寶箱獎勵（機率單位 %，各表合計 100）=====
 var REWARDS = {
@@ -380,6 +386,8 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
   var iconCache = {};
   function iconOf(id) { return iconCache[id] || (iconCache[id] = iconCanvas(id)); }
 
+  var sparks = [], lastNow = 0, actx = null, summaryTimer = 0;
+  var ARP = [523, 659, 784, 1047, 1319, 1568, 2093, 2637];
   var st, screen = 'start', fx, drag, resultAt, boxState, boxReward, openedCount, boxList, raf = 0, counted = false;
   var SLOT_X = [21, 35.5, 50];
   var TRAY_Y = 124;
@@ -400,12 +408,14 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
   // ---- 畫面切換 ----
   function hideAll() { t1.classList.add('hidden'); btn.classList.add('hidden'); lblL.classList.add('hidden'); lblR.classList.add('hidden'); btn.className = 'hidden'; btn.removeAttribute('data-mode'); }
   function toStart() {
+    clearTimeout(summaryTimer); sparks = [];
     screen = 'start'; hideAll(); drag = null; fx = []; resultAt = 0;
     lblL.classList.remove('hidden'); lblR.classList.remove('hidden');
     btn.textContent = '遊玩'; btn.className = 'start'; btn.setAttribute('data-mode', 'start');
     kick();
   }
   function startGame() {
+    clearTimeout(summaryTimer); sparks = [];
     st = createGame(Math.random); screen = 'play'; fx = []; drag = null; resultAt = 0; counted = false;
     hideAll(); kick();
   }
@@ -514,6 +524,7 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
       ctx.fillStyle = PAL.Y; ctx.fillRect(61, VIEW_Y + Math.round((VIEW_H - th) * scrollY / ms), 2, th);
     }
     ctx.drawImage(homeIcon, 2, 2);
+    drawSparks(performance.now());
   }
   var resultPanel = null;
   function panel2() {
@@ -528,7 +539,7 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
   function render(now) {
     if (screen === 'play') drawPlay(now); else if (screen === 'start') drawStart(); else drawResult();
   }
-  function animating() { return fx.length > 0 || (screen === 'play' && st.over && !resultAt); }
+  function animating() { return fx.length > 0 || sparks.length > 0 || (screen === 'play' && st.over && !resultAt); }
   function frame(now) {
     raf = 0;
     if (screen === 'play' && st.over && !resultAt) resultAt = now + 700;
@@ -569,9 +580,48 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
   }
   function closeInfo() { info.classList.add('hidden'); }
 
+  // ---- 煙火（共用 shared/fx.js）：一次開啟的箱子越多，等級越高 ----
+  function ensureAudio() {
+    if (!actx) { try { var A = window.AudioContext || window.webkitAudioContext; if (A) actx = new A(); } catch (e) {} }
+    if (actx && actx.state === 'suspended') actx.resume();
+  }
+  function tone(freq, at, dur, type, vol) {
+    if (!actx) return;
+    var o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + at;
+    o.type = type || 'triangle'; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.06, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  // 放下方塊的短促「啪」；消除時依消掉的行列數往上爬音階，含黃金格再加閃亮高音
+  function sfxPlace() { tone(196, 0, 0.07, 'square', 0.04); tone(147, 0.03, 0.09, 'square', 0.035); }
+  function sfxClear(res) {
+    var lines = Math.max(1, Math.round(res.cleared.length / GW.SIZE)), n = Math.min(8, 2 + lines * 2), i;
+    for (i = 0; i < n; i++) tone(ARP[i], 0.08 + i * 0.07, 0.2, 'triangle', 0.06);
+    if (res.gold > 0) { tone(2093, 0.1 + n * 0.07, 0.25, 'sine', 0.05); tone(2637, 0.18 + n * 0.07, 0.3, 'sine', 0.05); }
+  }
+  function fxDuration(level) { var L = FX_LEVELS[level - 1]; return Math.round((1.7 + L.bursts * 0.35) * 1000); }
+  function celebrate(opened) {
+    var level = fireworkLevel(opened); if (!level) return 0;
+    fxPieces(level, Math.random, LW, LH).forEach(function (p) { p.cv = PX.G.toCanvas(p.g); sparks.push(p); });
+    for (var i = 0; i < FX_LEVELS[level - 1].notes; i++) tone(ARP[i], i * 0.13, 0.25);
+    return fxDuration(level);
+  }
+  function drawSparks(now) {
+    var dt = lastNow ? Math.min(0.05, (now - lastNow) / 1000) : 0; lastNow = now;
+    for (var i = sparks.length - 1; i >= 0; i--) {
+      var p = sparks[i]; p.t += dt;
+      if (p.t >= p.life) { sparks.splice(i, 1); continue; }
+      if (p.t < 0) continue;
+      if (!(p.t < p.life - 0.5 || Math.floor(p.t * 10) % 2 === 0)) continue;
+      var pos = fxPos(p, p.t);
+      ctx.drawImage(p.cv, Math.round(pos.x), Math.round(pos.y));
+    }
+    if (!sparks.length) lastNow = 0;
+  }
+
   // ---- 結算 ----
   function toResult() {
-    screen = 'result'; resultAt = 0; drag = null; fx = []; hideAll();
+    screen = 'result'; resultAt = 0; drag = null; fx = []; sparks = []; clearTimeout(summaryTimer); hideAll();
     var total = totalBoxes(st);
     if (!counted) { counted = true; addTotal(total); }
     boxReward = rollBoxes(st, Math.random);
@@ -584,17 +634,26 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
   function setAgain() { btn.textContent = '再玩一次'; btn.className = ''; btn.setAttribute('data-mode', 'again'); }
   function openBox(i) {
     if (boxState[i] === 'open') return;
+    ensureAudio();
     boxState[i] = 'open'; openedCount++;
-    if (openedCount >= boxList.length) finishOpen();
+    var ms = celebrate(1);
+    if (openedCount >= boxList.length) finishOpen(ms);
     kick();
   }
-  function finishOpen() { setAgain(); openSummary(); }
+  // 全部開完：等煙火放完再跳出獲得清單
+  function finishOpen(wait) {
+    setAgain();
+    clearTimeout(summaryTimer);
+    summaryTimer = setTimeout(function () { if (screen === 'result') openSummary(); }, wait || 0);
+  }
   btn.addEventListener('click', function () {
     var m = btn.getAttribute('data-mode');
     if (m === 'start') { startGame(); return; }
     if (m === 'again') { toStart(); return; }
-    for (var i = 0; i < boxList.length; i++) if (boxState[i] !== 'open') { boxState[i] = 'open'; openedCount++; }
-    finishOpen(); kick();
+    ensureAudio();
+    var opened = 0;
+    for (var i = 0; i < boxList.length; i++) if (boxState[i] !== 'open') { boxState[i] = 'open'; openedCount++; opened++; }
+    finishOpen(celebrate(opened)); kick();
   });
 
   // ---- 輸入 ----
@@ -614,6 +673,7 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
       }
       return;
     }
+    ensureAudio();
     if (st.over || resultAt) return;
     if (p.y < 112 || p.y > 136) return;
     for (var s = 0; s < GW.HAND; s++) {
@@ -640,7 +700,10 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
     drag = null;
     if (e.type === 'pointerup' && t && t.ok) {
       var res = play(st, slot, t.r, t.c, Math.random);
-      if (res) { var now = performance.now(); res.cleared.forEach(function (c) { fx.push({ r: c.r, c: c.c, kind: c.kind, t0: now }); }); }
+      if (res) {
+        var now = performance.now(); res.cleared.forEach(function (c) { fx.push({ r: c.r, c: c.c, kind: c.kind, t0: now }); });
+        sfxPlace(); if (res.cleared.length) sfxClear(res);
+      }
     }
     kick();
   }
