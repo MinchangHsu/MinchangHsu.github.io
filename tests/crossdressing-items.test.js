@@ -10,7 +10,6 @@ const ctx = vm.createContext({ console });
   vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
 });
 const CD = vm.runInContext('CD', ctx);
-const PX = vm.runInContext('PX', ctx);
 const CD_PAL = vm.runInContext('CD_PAL', ctx);
 const items = JSON.parse(JSON.stringify(vm.runInContext('CD_ITEMS', ctx)));
 const FACES = ['S', 'SE', 'E', 'NE', 'N'];

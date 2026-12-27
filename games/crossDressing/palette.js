@@ -9,10 +9,10 @@ var CD_PAL = {
   K: '#2a2238', W: '#fffaf0', R: '#e87a7a', O: '#f0a868', Y: '#f4d77a', G: '#8fcf9c',
   D: '#4f9a7a', A: '#d6ecf5', C: '#8fcfe0', B: '#5a95c8', P: '#f2a9c4', V: '#a894d8',
   T: '#8a6044', S: '#f5dcc0', E: '#b9805a', M: '#a9a6b8',
-  // ---- 膚色：桃 [0 1 2]、淺 [S 3 4]、蜜 [5 6 E]、深 [7 8 9] ----
-  0: '#fbe8d8', 1: '#f4cdb0', 2: '#dba88a',
-  3: '#e8bf98', 4: '#d09c74',
-  5: '#dcae86', 6: '#c8946c',
+  // ---- 膚色：桃 [0 F H]、淺 [S I J]、蜜 [Q 6 E]、深 [7 8 9] ----
+  0: '#fbe8d8', F: '#f4cdb0', H: '#dba88a',
+  I: '#e8bf98', J: '#d09c74',
+  Q: '#dcae86', 6: '#c8946c',
   7: '#a8704c', 8: '#8a5a3c', 9: '#6a4230',
   // ---- 髮色：棕 [a T b]、黑 [c d e]、金 [f Y g]、粉 [h P i] ----
   a: '#b08460', b: '#5e3f2e',
@@ -36,9 +36,9 @@ var CD_PAL = {
 
 var CD_TONES = {
   skin: [
-    { name: '桃膚', keys: ['0', '1', '2'] },
-    { name: '淺膚', keys: ['S', '3', '4'] },
-    { name: '蜜膚', keys: ['5', '6', 'E'] },
+    { name: '桃膚', keys: ['0', 'F', 'H'] },
+    { name: '淺膚', keys: ['S', 'I', 'J'] },
+    { name: '蜜膚', keys: ['Q', '6', 'E'] },
     { name: '深膚', keys: ['7', '8', '9'] }
   ],
   hair: [
@@ -63,6 +63,7 @@ var CD_TONES = {
 
 (function () {
   'use strict';
+  if (typeof CD === 'undefined') return; // 純 node require 時無 CD（engine.js 未載入）
 
   CD.paint = function (cv, g) {
     cv.width = g.w; cv.height = g.h;

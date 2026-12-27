@@ -18,6 +18,8 @@ assert.ok(keys.length >= 48 && keys.length <= 60, `色數 ${keys.length} 不在 
 keys.forEach((k) => {
   assert.strictEqual(k.length, 1, `鍵 ${k} 長度不為 1`);
   assert.ok(/^[A-Za-z0-9]$/.test(k), `鍵 ${k} 非英數`);
+  // 1–5 與 '.' 是款式的角色字母／透明，不可當色票鍵（否則缺角色字母會被默默當成有效色）
+  assert.ok(!/[1-5.]/.test(k), `鍵 ${k} 與款式角色字母衝突`);
   assert.ok(/^#[0-9a-f]{6}$/.test(PAL[k]), `${k} 色值不合法：${PAL[k]}`);
 });
 'KWROYGDACBPVTSEM'.split('').forEach((k) => assert.ok(PAL[k], `缺原鍵 ${k}`));
