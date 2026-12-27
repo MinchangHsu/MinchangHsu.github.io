@@ -6,7 +6,7 @@ const assert = require('node:assert');
 
 const root = path.join(__dirname, '..');
 const ctx = vm.createContext({ console });
-['games/shared/pixel.js', 'games/crossDressing/engine.js', 'games/crossDressing/items.js'].forEach((f) => {
+['games/shared/pixel.js', 'games/crossDressing/engine.js', 'games/crossDressing/items.js', 'games/crossDressing/palette.js'].forEach((f) => {
   vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
 });
 const CD = vm.runInContext('CD', ctx);
@@ -136,7 +136,7 @@ assert.doesNotThrow(() => CD.compose({}, items, 0, 'stand', 0, false));
 {
   const sel = CD.randomOutfit(PX.rng(11), items);
   const g = CD.compose(sel, items, 1, 'run', 3, true);
-  g.p.forEach((row) => row.forEach((c) => assert.ok(c === '.' || PX.PAL[c], 'bad colour ' + c)));
+  g.p.forEach((row) => row.forEach((c) => assert.ok(c === '.' || vm.runInContext('CD_PAL', ctx)[c], 'bad colour ' + c)));
 }
 
 // randomOutfit
