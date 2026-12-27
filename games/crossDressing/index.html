@@ -5,268 +5,489 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>換裝遊戲</title>
 <style>
-  :root { --s: 4px; }
+  /* --s 介面倍率（上限 5）、--ts 衣櫃縮圖倍率；舞台小人倍率另設在 #doll 上（上限 8） */
+  :root { --s: 3px; --ts: 4px; --is: 2px; --fs: max(12px, calc(var(--s) * 4.2)); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; overflow: hidden; }
+  html, body { margin: 0; }
   body {
-    height: 100dvh; position: relative; background: var(--pal-A, #cdeff2);
+    min-height: 100dvh; background-color: var(--cd-m, #c8b8d8);
+    background-image: var(--img-bg); background-size: calc(16 * var(--s)) calc(16 * var(--s));
+    image-rendering: crisp-edges; image-rendering: pixelated;
     font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
-    color: var(--pal-K, #1d2b3a);
+    font-size: var(--fs); color: var(--cd-Z, #5e3c4e);
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
     touch-action: manipulation; overscroll-behavior: none;
   }
-  .px { display: block; image-rendering: crisp-edges; image-rendering: pixelated;
-        width: calc(var(--w) * var(--s)); height: calc(var(--h) * var(--s)); }
-  #bg { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
-  .btn { display: block; background: none; border: 0; padding: 0; cursor: pointer; }
-  .btn:active { transform: translateY(calc(var(--s) * 1)); }
-  #app { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; gap: calc(var(--s) * 2); padding: calc(var(--s) * 2); }
-  #bar { display: flex; gap: calc(var(--s) * 2); align-items: center; }
-  #bar .sp { flex: 1; }
-  #bar h1 { margin: 0; font-size: 18px; }
-  #left { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 2); flex: none; }
-  #stagebox { border: var(--s) solid var(--pal-K, #1d2b3a); background: var(--pal-K, #1d2b3a); line-height: 0; }
-  #stage { margin: 0; }
-  #ctl { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 1.5); justify-content: center; }
+  .px { display: block; width: calc(var(--w) * var(--s)); height: calc(var(--h) * var(--s)); }
+  /* 小圖示用較小的整數倍率 --is */
+  .ico { --s: var(--is); flex: none; }
+  /* 九宮格像素框：CD_ART 畫的小張面板／按鈕當 border-image，四角整數倍放大 */
+  .pane {
+    position: relative; border-style: solid; border-width: calc(2 * var(--s)) calc(2 * var(--s)) calc(3 * var(--s));
+    border-image: var(--img-panel) 2 2 3 fill / calc(2 * var(--s)) calc(2 * var(--s)) calc(3 * var(--s)) stretch;
+    padding: max(calc(var(--s) * 9), calc(var(--fs) * 1.9 + var(--s) * 2)) calc(var(--s) * 5) calc(var(--s) * 5); min-width: 0;
+  }
+  .plate {
+    border-style: solid; border-width: calc(2 * var(--s));
+    border-image: var(--img-plate) 2 fill / calc(2 * var(--s)) stretch;
+    color: var(--cd-q, #fcf7ea);
+  }
+  .ptitle {
+    position: absolute; left: calc(var(--s) * 4); top: calc(var(--s) * -8);
+    display: flex; align-items: center; gap: calc(var(--s) * 2);
+    padding: calc(var(--s) * 1) calc(var(--s) * 4) calc(var(--s) * 1) calc(var(--s) * 3);
+    font-size: calc(var(--fs) * 1.45); font-weight: bold; letter-spacing: .12em; white-space: nowrap;
+  }
+  .ptitle small { font-size: max(11px, calc(var(--fs) * 0.72)); color: var(--cd-Y, #f4d77a); letter-spacing: .05em; }
   .k {
-    font: inherit; font-size: 14px; font-weight: bold; color: var(--pal-K, #1d2b3a);
-    min-width: 40px; min-height: 36px; padding: 0 10px; cursor: pointer;
-    background: var(--pal-W, #f7fbfc); border: var(--s) solid var(--pal-K, #1d2b3a); border-radius: 0;
-    box-shadow: 0 var(--s) 0 var(--pal-K, #1d2b3a);
+    font: inherit; font-weight: bold; color: var(--cd-Z, #5e3c4e); cursor: pointer; background: none;
+    display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--s) * 1.5);
+    min-height: calc(var(--s) * 13); min-width: calc(var(--s) * 12); padding: 0 calc(var(--s) * 2.5); margin: 0;
+    border-style: solid; border-width: calc(2 * var(--s)) calc(2 * var(--s)) calc(3 * var(--s));
+    border-image: var(--img-btn) 2 2 3 fill / calc(2 * var(--s)) calc(2 * var(--s)) calc(3 * var(--s)) stretch;
+    white-space: nowrap; text-decoration: none; position: relative;
   }
-  .k:active { transform: translateY(var(--s)); box-shadow: none; }
-  .k.on { background: var(--pal-Y, #f0d37a); }
+  .k.on { border-image-source: var(--img-btn-on); }
+  .k:active:not(:disabled) {
+    border-width: calc(3 * var(--s)) calc(2 * var(--s)) calc(2 * var(--s));
+    border-image: var(--img-btn-down) 3 2 2 fill / calc(3 * var(--s)) calc(2 * var(--s)) calc(2 * var(--s)) stretch;
+  }
   .k:disabled { opacity: .45; cursor: default; }
-  #wardrobe {
-    flex: 1; min-height: 0; display: flex; flex-direction: column; gap: calc(var(--s) * 2);
-    padding: calc(var(--s) * 2); background: var(--pal-S, #f1deb0);
-    border: var(--s) solid var(--pal-K, #1d2b3a);
+  .k:focus-visible, .sw:focus-visible { outline: var(--s) dashed var(--cd-o, #7e6a9e); outline-offset: var(--s); }
+  .chip {
+    display: inline-flex; align-items: center; gap: calc(var(--s) * 1.5); font-weight: bold; white-space: nowrap;
+    min-height: calc(var(--s) * 13); padding: 0 calc(var(--s) * 2.5); color: var(--cd-o, #7e6a9e);
+    border-style: solid; border-width: calc(3 * var(--s)) calc(2 * var(--s)) calc(2 * var(--s));
+    border-image: var(--img-btn-down) 3 2 2 fill / calc(3 * var(--s)) calc(2 * var(--s)) calc(2 * var(--s)) stretch;
   }
-  #tabs { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 1.5); }
-  #items { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
-  .row { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 1.5); }
-  .sw { width: 36px; height: 36px; min-width: 0; padding: 0; background: var(--c); }
-  .k.sw.on { background: var(--c); outline: var(--s) solid var(--pal-R, #e2725b); outline-offset: calc(var(--s) * -2.5); }
-  .lbl { font-size: 13px; font-weight: bold; width: 100%; }
-  /* 橫式：左舞台、右衣櫃 */
-  @media (orientation: landscape) and (min-width: 600px) {
-    #app { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; }
-    #bar { grid-column: 1 / 3; }
-    #left { width: auto; max-width: 55vw; }
-    #wardrobe { min-height: 0; }
+
+  #app {
+    max-width: calc(var(--s) * 400); margin: 0 auto; padding: calc(var(--s) * 4) calc(var(--s) * 4) 0;
+    display: grid; gap: calc(var(--s) * 12) calc(var(--s) * 6);
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-areas: "head head" "mirror wardrobe" "mirror room" "layers layers";
+  }
+  #head { grid-area: head; display: flex; align-items: flex-end; gap: calc(var(--s) * 4); margin-bottom: calc(var(--s) * -4); }
+  #titlePlate { padding: calc(var(--s) * 3) calc(var(--s) * 7) calc(var(--s) * 3) calc(var(--s) * 5); display: flex; align-items: center; gap: calc(var(--s) * 3); flex: none; }
+  #titlePlate h1 { margin: 0; font-size: calc(var(--s) * 10); line-height: 1.1; letter-spacing: .14em; }
+  #titlePlate .en { font-size: calc(var(--s) * 3.4); letter-spacing: .3em; color: var(--cd-Y, #f4d77a); font-weight: bold; }
+  #shelfBox { flex: 1; min-width: 0; display: flex; justify-content: center; }
+  #btns { display: flex; gap: calc(var(--s) * 2); flex: none; padding-bottom: calc(var(--s) * 2); }
+  #mirror { grid-area: mirror; display: flex; flex-direction: column; gap: calc(var(--s) * 4); }
+  #mirrorRow { display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * 3); }
+  .arrow { min-height: calc(var(--s) * 24); min-width: calc(var(--s) * 11); padding: 0; flex: none; }
+  #stageBox { flex: 0 1 auto; min-width: 0; display: flex; justify-content: center; }
+  #frameWrap { position: relative; }
+  #frame { position: absolute; left: 0; top: 0; }
+  #sceneWrap { position: absolute; overflow: hidden; }
+  #doll { position: absolute; }
+  #dirRow { display: flex; justify-content: center; align-items: center; gap: calc(var(--s) * 3); margin-top: calc(var(--s) * -7); position: relative; }
+  #dirTag { min-width: calc(var(--s) * 30); text-align: center; padding: calc(var(--s) * 1) calc(var(--s) * 4); font-weight: bold; letter-spacing: .3em; }
+  .dia { width: calc(var(--s) * 3); height: calc(var(--s) * 3); background: var(--cd-Y, #f4d77a); transform: rotate(45deg); outline: calc(var(--s) * .7) solid var(--cd-g, #d9ae4e); }
+  .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s) * 2); padding-top: calc(var(--s) * 4); border-top: var(--s) dashed var(--cd-s, #e4d6b4); }
+
+  #wardrobe { grid-area: wardrobe; display: flex; flex-direction: column; gap: calc(var(--s) * 4); }
+  #tabs { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 2); }
+  #cards { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 3); }
+  .card { padding: calc(var(--s) * 1); min-width: 0; }
+  .card .tb {
+    width: calc(18 * var(--ts)); height: calc(24 * var(--ts)); background: var(--cd-A, #d6ecf5);
+    display: flex; align-items: center; justify-content: center; color: var(--cd-o, #7e6a9e);
+  }
+  .card.on .tb { background: none; }
+  .card .tb .px { width: calc(var(--w) * var(--ts)); height: calc(var(--h) * var(--ts)); }
+  .card .ck { position: absolute; right: calc(var(--s) * -4); top: calc(var(--s) * -5); }
+  .colbar { background: var(--cd-X, #9c6478); color: var(--cd-q, #fcf7ea); font-weight: bold; padding: calc(var(--s) * 1) calc(var(--s) * 3); border-bottom: var(--s) solid var(--cd-Z, #5e3c4e); }
+  #swatches { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 2); }
+  .sw {
+    width: calc(var(--s) * 9); height: calc(var(--s) * 9); padding: 0; cursor: pointer; background: var(--c);
+    border: var(--s) solid var(--cd-Z, #5e3c4e); box-shadow: 0 var(--s) 0 var(--cd-Z, #5e3c4e);
+  }
+  .sw.on { box-shadow: 0 0 0 var(--s) var(--cd-q, #fcf7ea), 0 0 0 calc(var(--s) * 2) var(--cd-g, #d9ae4e); }
+
+  #room { grid-area: room; position: relative; display: flex; justify-content: flex-end; align-items: flex-end; min-height: calc(var(--s) * 44); }
+  #room::after { content: ""; position: absolute; left: calc(var(--s) * -6); right: calc(var(--s) * -4); bottom: 0; height: calc(var(--s) * 2); background: var(--cd-s, #e4d6b4); border-top: var(--s) solid var(--cd-r, #f4ead0); z-index: -1; }
+  #room canvas { margin-right: calc(var(--s) * 4); }
+
+  #layers { grid-area: layers; }
+  #layerHint { position: absolute; left: calc(var(--s) * 50); right: calc(var(--s) * 6); top: calc(var(--s) * -4); }
+  #stack { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s) * 2) calc(var(--s) * 2); }
+  .lay { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 1.5); font-weight: bold; }
+  .lay .tb { width: calc(20 * var(--s)); height: calc(26 * var(--s)); background: var(--cd-A, #d6ecf5); border: var(--s) solid var(--cd-n, #a894c0); display: flex; align-items: center; justify-content: center; }
+  .plus { font-size: calc(var(--fs) * 1.6); font-weight: bold; color: var(--cd-o, #7e6a9e); padding-bottom: calc(var(--fs) * 1.5); }
+
+  #foot {
+    margin-top: calc(var(--s) * 10); background: var(--cd-l, #e4dcf0); border-top: var(--s) solid var(--cd-n, #a894c0);
+    display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--s) * 3) calc(var(--s) * 8);
+    padding: calc(var(--s) * 5) calc(var(--s) * 4); color: var(--cd-o, #7e6a9e); font-weight: bold;
+  }
+  #foot span { display: inline-flex; align-items: center; gap: calc(var(--s) * 1.5); }
+
+  /* 窄螢幕：上下排 */
+  @media (max-width: 719px) {
+    #app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "mirror" "wardrobe" "room" "layers"; }
+    #head { flex-wrap: wrap; justify-content: space-between; margin-bottom: 0; align-items: center; }
+    #shelfBox { order: 3; flex-basis: 100%; }
+    #layerHint { display: none; }
+    #room { min-height: 0; margin-top: calc(var(--s) * -8); }
   }
 </style>
 </head>
 <body>
-<canvas id="bg" class="px"></canvas>
 <div id="app">
-  <div id="bar">
-    <a id="home" class="btn" href="../index.html" aria-label="回首頁"><canvas class="px"></canvas></a>
-    <h1>換裝遊戲</h1>
-    <span class="sp"></span>
-    <button id="mute" class="btn" aria-label="聲音"><canvas class="px"></canvas></button>
-  </div>
-  <div id="left">
-    <div id="stagebox"><canvas id="stage" class="px"></canvas></div>
-    <div id="ctl">
-      <button class="k" id="tl" aria-label="左轉">◀</button>
-      <button class="k" id="tr" aria-label="右轉">▶</button>
+  <header id="head">
+    <div id="titlePlate" class="plate">
+      <span id="tIcon"></span>
+      <div><h1>換裝遊戲</h1><div class="en">DRESSING ROOM</div></div>
+    </div>
+    <div id="shelfBox"><canvas id="shelf" class="px"></canvas></div>
+    <div id="btns">
+      <a id="home" class="k" href="../index.html" aria-label="回首頁"></a>
+      <button id="mute" class="k" aria-label="關閉聲音"></button>
+    </div>
+  </header>
+
+  <section id="mirror" class="pane">
+    <div class="ptitle plate" data-icon="top">試穿鏡</div>
+    <div id="mirrorRow">
+      <button id="tl" class="k arrow" aria-label="向左轉"></button>
+      <div id="stageBox"><div id="frameWrap">
+        <canvas id="frame" class="px"></canvas>
+        <div id="sceneWrap"><canvas id="scene" class="px"></canvas><canvas id="doll" class="px"></canvas></div>
+      </div></div>
+      <button id="tr" class="k arrow" aria-label="向右轉"></button>
+    </div>
+    <div id="dirRow"><i class="dia"></i><div id="dirTag" class="plate" aria-live="polite">正面</div><i class="dia"></i></div>
+    <div class="ctl">
+      <span class="chip" data-icon="motion">動作</span>
       <button class="k mo on" data-m="stand">站</button>
       <button class="k mo" data-m="walk">走</button>
       <button class="k mo" data-m="run">跑</button>
-      <button class="k tg" id="tgOutline">輪廓線</button>
-      <button class="k tg" id="tgSlow">慢動作</button>
-      <button class="k tg" id="tgAuto">自動旋轉</button>
-      <button class="k" id="rnd">隨機</button>
     </div>
-  </div>
-  <div id="wardrobe">
-    <div id="tabs"></div>
-    <div id="items"></div>
-  </div>
+    <div class="ctl">
+      <span class="chip">其他</span>
+      <button class="k" id="rnd" data-icon="dice">隨機</button>
+      <button class="k tg" id="tgAuto" data-icon="rotate">自動轉</button>
+      <button class="k tg on" id="tgOutline" data-icon="outline">輪廓線</button>
+      <button class="k tg" id="tgSlow" data-icon="slow">慢動作</button>
+    </div>
+  </section>
+
+  <section id="wardrobe" class="pane">
+    <div class="ptitle plate" data-icon="hair">衣櫃<small id="combo"></small></div>
+    <div id="tabs" role="tablist"></div>
+    <div id="cards"></div>
+    <div id="colName" class="colbar">顏色：</div>
+    <div id="swatches"></div>
+  </section>
+
+  <div id="room"><canvas id="furn" class="px"></canvas></div>
+
+  <section id="layers" class="pane">
+    <div class="ptitle plate" data-icon="outline">圖層</div>
+    <div id="layerHint" class="colbar">由下往上疊，每層位置都一樣</div>
+    <div id="stack"></div>
+  </section>
 </div>
+<footer id="foot">
+  <span><i data-icon="left"></i><i data-icon="right"></i>方向鍵 ← → 轉動角色</span>
+  <span><i data-icon="dice"></i>隨機搭配</span>
+  <span><i data-icon="rotate"></i>自動轉一圈</span>
+  <span><i data-icon="check"></i>黃底是目前穿著</span>
+</footer>
 
 <script src="../shared/pixel.js"></script>
 <script src="engine.js"></script>
+<script src="palette.js"></script>
 <script src="items.js"></script>
+<script src="scene.js"></script>
 <script>
 (function () {
-  var G = PX.G;
+  'use strict';
+  var G = PX.G, root = document.documentElement;
   var $ = function (id) { return document.getElementById(id); };
-  var SW = 48, SH = 40;                       // 舞台邏輯格
-  var stage = $('stage'), muteBtn = $('mute');
+  var each = function (sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); };
   var reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   var MUTE_KEY = 'crossDressingMuted';
-  var muted = false, ctx = null, bgGrid = null;
+  var muted = false, actx = null;
   try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) {}
 
+  var TABS = ['skin', 'eyes', 'top', 'bottom', 'shoes', 'hair', 'acc'];
+  var NAME = { skin: '膚色', eyes: '眼睛', top: '上衣', bottom: '下身', shoes: '鞋', hair: '頭髮', acc: '配件' };
+  var DIRS = ['正面', '右前', '右側', '右後', '背面', '左後', '左側', '左前'];
+  var NO_NONE = { skin: 1, eyes: 1 };
   var sel = {
     skin: { id: 'skin', color: 0 }, eyes: { id: 'eyes', color: 0 }, hair: { id: 'hair_short', color: 0 },
     top: { id: 'top_tee', color: 0 }, bottom: { id: 'bottom_shorts', color: 0 },
     shoes: { id: 'shoes_sneaker', color: 0 }, acc: { id: null, color: 0 }
   };
-  var st = { dir: 0, motion: 'stand', frame: 0, outline: false, slow: false, auto: false, tab: 0 };
+  var st = { dir: 0, motion: 'stand', frame: 0, outline: true, slow: false, auto: false, tab: 0 };
   var dirty = true, lastFrameAt = 0, lastTurnAt = 0;
-  var TABS = [['髮', ['hair']], ['臉', ['skin', 'eyes']], ['上衣', ['top']], ['下身', ['bottom']], ['鞋', ['shoes']], ['配件', ['acc']]];
-  var NO_NONE = { skin: 1, eyes: 1 };
+  var S = 3, SD = 4, sceneH = 48, sceneLeft = 0;
+  // 統計：縮圖實際建立次數（驗證縮放不重建）
+  var stats = window.cdStats = { thumbBuilds: 0, layouts: 0 };
 
-  // ---- 音效（沿用 catching 的 Web Audio 寫法，首次觸碰才建立）----
+  // ---- 音效（首次觸碰才建立）----
   function ensureAudio() {
-    if (!ctx) { try { var A = window.AudioContext || window.webkitAudioContext; if (A) ctx = new A(); } catch (e) {} }
-    if (ctx && ctx.state === 'suspended') ctx.resume();
+    if (!actx) { try { var A = window.AudioContext || window.webkitAudioContext; if (A) actx = new A(); } catch (e) {} }
+    if (actx && actx.state === 'suspended') actx.resume();
   }
   function tone(freq, t0, dur, type, vol) {
-    if (!ctx || muted) return;
-    var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + t0;
+    if (!actx || muted) return;
+    var o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + t0;
     o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
     g.gain.setValueAtTime(vol || 0.05, t); g.gain.linearRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
   }
   function blip() { tone(660, 0, 0.06, 'square', 0.05); tone(880, 0.05, 0.07, 'square', 0.05); }
   function tick() { tone(440, 0, 0.04, 'square', 0.04); }
 
-  // ---- 背景（舞台）：簾幕、鏡子、木地板、小台 ----
-  function buildBg() {
-    var g = G.make(SW, SH), x, y;
-    G.rect(g, 0, 0, SW, SH, 'S');                                  // 牆
-    for (x = 0; x < SW; x += 4) G.rect(g, x, 0, 1, 30, 'E');       // 牆紙直紋
-    G.rect(g, 0, 0, SW, 2, 'T');                                   // 簾桿
-    // 鏡子：木框、淺藍鏡面、斜向反光
-    G.rect(g, 10, 3, 28, 28, 'T'); G.rect(g, 11, 4, 26, 26, 'K'); G.rect(g, 12, 5, 24, 24, 'A');
-    for (y = 0; y < 8; y++) { G.set(g, 15 + y, 7 + y, 'W'); G.set(g, 16 + y, 7 + y, 'W'); G.set(g, 26 + y, 14 + y, 'W'); }
-    // 木地板：深淺木紋
-    G.rect(g, 0, 30, SW, 10, 'E');
-    for (y = 30; y < SH; y += 3) G.rect(g, 0, y, SW, 1, 'T');
-    for (y = 31; y < SH; y += 3) for (x = (y % 2) * 4; x < SW; x += 9) G.set(g, x, y, 'T');
-    // 簾幕：左右各一，褶痕＋下襬＋綁帶
-    [[0, 8], [40, 8]].forEach(function (c) {
-      G.rect(g, c[0], 0, c[1], 30, 'R');
-      for (x = c[0] + 1; x < c[0] + c[1]; x += 3) G.rect(g, x, 2, 1, 28, 'P');
-      G.rect(g, c[0], 0, c[1], 2, 'K');
-      G.rect(g, c[0], 29, c[1], 1, 'K');
-      G.rect(g, c[0] + (c[0] ? 0 : 5), 16, 3, 2, 'Y');
-    });
-    G.rect(g, 8, 2, 1, 28, 'K'); G.rect(g, 39, 2, 1, 28, 'K');
-    // 小台
-    G.rect(g, 13, 31, 22, 3, 'M'); G.rect(g, 13, 31, 22, 1, 'W'); G.rect(g, 13, 34, 22, 1, 'K');
-    G.rect(g, 12, 32, 1, 2, 'K'); G.rect(g, 35, 32, 1, 2, 'K');
-    G.rect(g, 14, 35, 20, 1, 'T');
-    return g;
+  // ---- 靜態美術 ----
+  function recolor(g, map) {
+    return { w: g.w, h: g.h, p: g.p.map(function (r) { return r.map(function (c) { return map[c] || c; }); }) };
   }
+  function icon(name, light) {
+    var g = CD_ART.icon(name);
+    var c = CD.toCanvas(light ? recolor(g, { Z: 'q' }) : g);
+    c.classList.add('ico');
+    return c;
+  }
+  function dataUrl(g) { return 'url("' + CD.toCanvas(g).toDataURL() + '")'; }
+  CD.cssVars();
+  root.style.setProperty('--img-bg', dataUrl(CD_ART.bgTile()));
+  root.style.setProperty('--img-panel', dataUrl(CD_ART.panel(12, 12, 'cream')));
+  root.style.setProperty('--img-plate', dataUrl(CD_ART.panel(12, 12, 'plate')));
+  root.style.setProperty('--img-btn', dataUrl(CD_ART.button(12, 12, 'normal')));
+  root.style.setProperty('--img-btn-on', dataUrl(CD_ART.button(12, 12, 'on')));
+  root.style.setProperty('--img-btn-down', dataUrl(CD_ART.button(12, 12, 'down')));
+  // data-icon：按鈕與晶片前加圖示；標題牌上用淺色
+  each('[data-icon]', function (el) {
+    var c = icon(el.getAttribute('data-icon'), el.classList.contains('plate'));
+    if (el.tagName === 'I') el.replaceWith(c); else el.insertBefore(c, el.firstChild);
+  });
+  var tic = icon('top', true); tic.classList.remove('ico'); $('tIcon').appendChild(tic);
+  $('tl').appendChild(icon('left')); $('tr').appendChild(icon('right'));
+  $('home').appendChild(icon('home')); $('home').appendChild(document.createTextNode('首頁'));
+  function drawMute() {
+    var b = $('mute'); b.innerHTML = '';
+    b.appendChild(icon(muted ? 'mute' : 'sound'));
+    b.appendChild(document.createTextNode(muted ? '靜音' : '聲音'));
+    b.classList.toggle('on', !muted);
+    b.setAttribute('aria-label', muted ? '開啟聲音' : '關閉聲音');
+    b.setAttribute('aria-pressed', muted ? 'true' : 'false');
+  }
+  CD.paint($('furn'), CD_ART.furniture());
+
+  // ---- 款式與顏色 ----
+  function itemsOf(layer) { return CD_ITEMS.filter(function (i) { return i.layer === layer; }); }
+  function findItem(id) { for (var i = 0; i < CD_ITEMS.length; i++) if (CD_ITEMS[i].id === id) return CD_ITEMS[i]; return null; }
+  var ALL_TONES = [].concat(CD_TONES.skin, CD_TONES.hair, CD_TONES.cloth);
+  var EXTRA_NAME = { K: '炭黑', W: '純白' };
+  function midKey(map) { return map[1] || map[3] || map[4]; }
+  function toneName(map) {
+    var m = midKey(map), i;
+    for (i = 0; i < ALL_TONES.length; i++) { var k = ALL_TONES[i].keys; if (k[0] === map[4] && k[1] === map[1] && k[2] === map[2]) return ALL_TONES[i].name; }
+    for (i = 0; i < ALL_TONES.length; i++) if (ALL_TONES[i].keys[1] === m) return ALL_TONES[i].name;
+    for (i = 0; i < ALL_TONES.length; i++) if (ALL_TONES[i].keys.indexOf(m) >= 0) return ALL_TONES[i].name;
+    return EXTRA_NAME[m] || '';
+  }
+  // 每個款式的色名（同名時加序號）
+  var nameCache = {};
+  function colorNames(it) {
+    if (nameCache[it.id]) return nameCache[it.id];
+    var seen = {};
+    return (nameCache[it.id] = it.palettes.map(function (map, i) {
+      var n = toneName(map) || ('第 ' + (i + 1) + ' 色');
+      seen[n] = (seen[n] || 0) + 1;
+      return seen[n] > 1 ? n + ' ' + seen[n] : n;
+    }));
+  }
+
+  // ---- 縮圖（快取：id|color|layer，另附其餘各層的搭配；視窗縮放不重建）----
+  var thumbs = {}, thumbCount = 0;
+  function sigOf(s, skip) {
+    return CD.LAYERS.map(function (l) { return l === skip ? '-' : (s[l] && s[l].id) + ':' + (s[l] ? s[l].color : 0); }).join(',');
+  }
+  function crop(g) {
+    var x0 = g.w, y0 = g.h, x1 = -1, y1 = -1;
+    for (var y = 0; y < g.h; y++) for (var x = 0; x < g.w; x++) if (g.p[y][x] !== '.') {
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 < 0) return G.make(1, 1);
+    var o = G.make(x1 - x0 + 1, y1 - y0 + 1);
+    G.blit(o, g, -x0, -y0);
+    return o;
+  }
+  // alone=true：只畫這一層（圖層面板），不裁切以保持各層位置一致
+  function thumb(layer, id, color, alone) {
+    var key = id + '|' + color + '|' + layer + '@' + (alone ? 'alone' : sigOf(sel, layer));
+    if (thumbs[key]) return thumbs[key];
+    if (thumbCount > 600) { thumbs = {}; thumbCount = 0; }
+    var s = {};
+    if (alone) s[layer] = { id: id, color: color };
+    else { CD.LAYERS.forEach(function (l) { s[l] = sel[l]; }); s[layer] = { id: id, color: color }; }
+    var g = CD.compose(s, CD_ITEMS, 0, 'stand', 0, false);
+    stats.thumbBuilds++; thumbCount++;
+    return (thumbs[key] = CD.toCanvas(alone ? g : crop(g)));
+  }
+
+  // ---- 衣櫃 ----
+  function el(tag, cls, text) {
+    var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e;
+  }
+  function buildTabs() {
+    var box = $('tabs'); box.innerHTML = '';
+    TABS.forEach(function (layer, i) {
+      var b = el('button', 'k' + (i === st.tab ? ' on' : ''));
+      b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === st.tab ? 'true' : 'false');
+      b.appendChild(icon(layer)); b.appendChild(document.createTextNode(NAME[layer]));
+      b.addEventListener('click', function () { ensureAudio(); st.tab = i; tick(); buildTabs(); buildWardrobe(); });
+      box.appendChild(b);
+    });
+  }
+  function pick(layer, id, color) {
+    sel[layer] = { id: id, color: color || 0 };
+    dirty = true; blip(); buildWardrobe(); buildLayers();
+  }
+  function card(layer, id, color, label, on) {
+    var b = el('button', 'k card' + (on ? ' on' : '')), tb = el('span', 'tb');
+    b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.title = label;
+    if (id === null) tb.textContent = '無'; else tb.appendChild(thumb(layer, id, color));
+    b.appendChild(tb);
+    if (on) { var ck = icon('check'); ck.classList.add('ck'); b.appendChild(ck); }
+    b.addEventListener('click', function () { ensureAudio(); pick(layer, id, color); });
+    return b;
+  }
+  function buildWardrobe() {
+    var layer = TABS[st.tab], cur = sel[layer], list = itemsOf(layer), box = $('cards');
+    box.innerHTML = '';
+    if (!NO_NONE[layer]) box.appendChild(card(layer, null, 0, '無', cur.id === null));
+    if (list.length === 1) {
+      // 只有一款（身體）：每個色就是一張卡
+      var names = colorNames(list[0]);
+      list[0].palettes.forEach(function (m, i) { box.appendChild(card(layer, list[0].id, i, names[i], cur.id === list[0].id && cur.color === i)); });
+    } else {
+      list.forEach(function (it) {
+        var on = cur.id === it.id;
+        box.appendChild(card(layer, it.id, on ? cur.color : 0, it.name, on));
+      });
+    }
+    var it = cur.id && findItem(cur.id), sw = $('swatches');
+    sw.innerHTML = '';
+    $('colName').textContent = NAME[layer] + (it ? '：' + it.name + '　顏色：' + colorNames(it)[cur.color] : '：無');
+    if (it) it.palettes.forEach(function (map, i) {
+      var b = el('button', 'sw' + (cur.color === i ? ' on' : ''));
+      b.style.setProperty('--c', CD_PAL[midKey(map)]);
+      b.setAttribute('aria-label', '顏色 ' + colorNames(it)[i]);
+      b.setAttribute('aria-pressed', cur.color === i ? 'true' : 'false');
+      b.addEventListener('click', function () { ensureAudio(); pick(layer, it.id, i); });
+      sw.appendChild(b);
+    });
+  }
+  // 組合數：各層款式×色數（可選「無」的層 +1）
+  (function () {
+    var n = 1;
+    CD.LAYERS.forEach(function (l) {
+      var c = itemsOf(l).reduce(function (a, it) { return a + it.palettes.length; }, 0);
+      n *= c + (NO_NONE[l] ? 0 : 1);
+    });
+    $('combo').textContent = n.toLocaleString('en-US') + ' 種組合';
+  })();
+
+  // ---- 圖層面板 ----
+  function buildLayers() {
+    var box = $('stack'); box.innerHTML = '';
+    CD.LAYERS.forEach(function (layer, i) {
+      if (i) box.appendChild(el('span', 'plus', '＋'));
+      var d = el('div', 'lay'), tb = el('span', 'tb'), s = sel[layer];
+      if (s && s.id) tb.appendChild(thumb(layer, s.id, s.color, true));
+      d.appendChild(tb); d.appendChild(el('span', '', NAME[layer]));
+      box.appendChild(d);
+    });
+  }
+
+  // ---- 舞台 ----
   function render() {
-    var g = G.make(SW, SH);
-    G.blit(g, bgGrid, 0, 0);
     var d = CD.compose(sel, CD_ITEMS, st.dir, st.motion, st.frame, st.outline);
-    // 腳底對齊台面 y=31；加輪廓時外擴 1 格，位置補回
-    G.blit(g, d, st.outline ? 14 : 15, st.outline ? 6 : 7);
-    G.paint(stage, g);
-    stage.style.setProperty('--s', ST + 'px');
+    if (!st.outline) { var o = G.make(20, 26); G.blit(o, d, 1, 1); d = o; } // 補成 20×26，腳底位置不變
+    CD.paint($('doll'), d);
+    $('dirTag').textContent = DIRS[st.dir];
     dirty = false;
   }
 
   // ---- 版面 ----
-  var ST = 4, S = 4;
+  var lastShelfW = 0, lastScene = '';
   function layout() {
-    S = Math.min(5, PX.pickScale(2, 150, 150));
-    document.documentElement.style.setProperty('--s', S + 'px');   // pickScale 寫入的是未封頂值，這裡改回封頂後的 S
-    var w = window.innerWidth, h = window.innerHeight;
-    var land = w >= 600 && w > h;
-    var fitW = Math.floor((land ? w * 0.5 : w - 4 * S - 2 * S) / SW);
-    var fitH = Math.floor((land ? h - 170 : h * 0.34) / SH);
-    // 舞台倍率（上限 5）是刻意例外：不一定等於 UI 的 S，窄螢幕上小人才夠大
-    ST = Math.max(2, Math.min(5, fitW, fitH));
-    var Lw = Math.ceil(w / S), Lh = Math.ceil(h / S);
-    var g = G.make(Lw, Lh);
-    G.rect(g, 0, 0, Lw, Lh, 'A');
-    for (var x = 0; x < Lw; x += 6) G.rect(g, x, 0, 3, Lh, 'C');
-    G.paint($('bg'), g);
-    var bar = function (id, grid, fill) { G.paint($(id).querySelector('canvas'), G.button(grid, fill, 2, 2)); };
-    bar('home', G.iconHome(), 'Y'); drawMute();
+    stats.layouts++;
+    S = Math.min(5, PX.pickScale(2, 320, 240));
+    root.style.setProperty('--s', S + 'px');   // pickScale 寫入的是未封頂值，這裡改回封頂後的 S
+    root.style.setProperty('--ts', Math.min(6, S + 1) + 'px');
+    root.style.setProperty('--is', Math.max(1, Math.round(S * 0.6)) + 'px');
+    // 木架：填滿標題牌與按鈕之間
+    var sc = Math.min(200, Math.floor($('shelfBox').clientWidth / S));
+    if (sc >= 72) {
+      $('shelf').style.display = '';
+      if (sc !== lastShelfW) { CD.paint($('shelf'), CD_ART.shelf(sc)); lastShelfW = sc; }
+    } else $('shelf').style.display = 'none';
+    // 場景：可用寬度扣掉鏡框；高度依比例並受視窗高度限制
+    var FI = CD_ART.FRAME_INSET;
+    var avail = $('mirrorRow').clientWidth - 2 * $('tl').offsetWidth - 6 * S;
+    var sw = Math.max(64, Math.floor(avail / S) - 2 * FI);
+    var sh = Math.max(48, Math.min(Math.round(sw * 0.74), Math.floor(window.innerHeight * 0.52 / S)));
+    sw = Math.max(64, Math.min(sw, Math.round(sh * 1.45)));   // 矮視窗時別拉成細長條
+    var key = sw + 'x' + sh;
+    if (key !== lastScene) {
+      CD.paint($('scene'), CD_ART.scene(sw, sh));
+      CD.paint($('frame'), CD_ART.panel(sw + 2 * FI, sh + 2 * FI + 1, 'frame'));
+      lastScene = key;
+    }
+    sceneH = sh;
+    var fw = $('frameWrap').style, sp = $('sceneWrap').style;
+    fw.width = (sw + 2 * FI) * S + 'px'; fw.height = (sh + 2 * FI + 1) * S + 'px';
+    sp.left = sp.top = FI * S + 'px'; sp.width = sw * S + 'px'; sp.height = sh * S + 'px';
+    // 小人倍率（上限 8）：約佔場景高 62%，頭頂留 2 格
+    var fy = CD_ART.sceneFloorY(sh), px = sh * S;
+    SD = Math.max(2, Math.min(8, Math.floor(Math.min(px * 0.62 / 26, (fy - 1) * S / 25))));
+    var dl = $('doll').style;
+    dl.setProperty('--s', SD + 'px');
+    // 對齊規則：小人第 24 列下緣貼齊場景 sceneFloorY 列下緣
+    dl.top = ((fy + 1) * S - 25 * SD) + 'px';
+    sceneLeft = Math.round((sw * S - 20 * SD) / 2);
+    dl.left = sceneLeft + 'px';
+    window.cdStats.S = S; window.cdStats.SD = SD; window.cdStats.scene = key;
     dirty = true;
-  }
-  function drawMute() { G.paint(muteBtn.querySelector('canvas'), G.button(G.iconSpeaker(muted), muted ? 'M' : 'V', 2, 2)); }
-
-  // ---- 衣櫃 ----
-  function palSw(map) { return PX.PAL[(map && map[1]) || 'M']; }
-  function mkBtn(text, cls, fn) {
-    var b = document.createElement('button'); b.className = 'k ' + (cls || ''); b.textContent = text;
-    b.addEventListener('click', function () { ensureAudio(); fn(); });
-    return b;
-  }
-  function buildTabs() {
-    var el = $('tabs'); el.innerHTML = '';
-    TABS.forEach(function (t, i) {
-      el.appendChild(mkBtn(t[0], i === st.tab ? 'on' : '', function () { st.tab = i; tick(); buildTabs(); $('items').scrollTop = 0; buildItems(); }));
-    });
-  }
-  function itemsOf(layer) { return CD_ITEMS.filter(function (i) { return i.layer === layer; }); }
-  function pick(layer, id, color) {
-    sel[layer] = { id: id, color: color || 0 };
-    dirty = true; blip(); buildItems();
-  }
-  function paletteRow(layer, it) {
-    var row = document.createElement('div'); row.className = 'row';
-    it.palettes.forEach(function (map, i) {
-      var b = document.createElement('button');
-      b.className = 'k sw' + (sel[layer].color === i ? ' on' : ''); b.style.setProperty('--c', palSw(map));
-      b.setAttribute('aria-label', '顏色 ' + (i + 1));
-      b.addEventListener('click', function () { ensureAudio(); pick(layer, it.id, i); });
-      row.appendChild(b);
-    });
-    return row;
-  }
-  function buildItems() {
-    var el = $('items'), keepTop = el.scrollTop; el.innerHTML = '';
-    TABS[st.tab][1].forEach(function (layer) {
-      var sec = document.createElement('div'), row = document.createElement('div'), cur = sel[layer];
-      sec.className = 'row'; row.className = 'row';
-      if (layer === 'skin') {
-        var l1 = document.createElement('div'); l1.className = 'lbl'; l1.textContent = '膚色'; sec.appendChild(l1);
-      } else if (layer === 'eyes') {
-        var l2 = document.createElement('div'); l2.className = 'lbl'; l2.textContent = '眼睛'; sec.appendChild(l2);
-      }
-      if (layer !== 'skin') {
-        if (!NO_NONE[layer]) row.appendChild(mkBtn('無', cur.id === null ? 'on' : '', function () { pick(layer, null, 0); }));
-        itemsOf(layer).forEach(function (it) {
-          row.appendChild(mkBtn(it.name, cur.id === it.id ? 'on' : '', function () { pick(layer, it.id, cur.id === it.id ? cur.color : 0); }));
-        });
-        sec.appendChild(row);
-      }
-      el.appendChild(sec);
-      var curIt = cur.id && itemsOf(layer).filter(function (i) { return i.id === cur.id; })[0];
-      if (curIt && curIt.palettes.length > 1) el.appendChild(paletteRow(layer, curIt));
-    });
-    el.scrollTop = keepTop;
   }
 
   // ---- 控制 ----
   function setMotion(m) {
     if (reduce) m = 'stand';
     st.motion = m; st.frame = 0; lastFrameAt = performance.now(); dirty = true;
-    Array.prototype.forEach.call(document.querySelectorAll('.mo'), function (b) { b.classList.toggle('on', b.getAttribute('data-m') === m); });
+    each('.mo', function (b) { b.classList.toggle('on', b.getAttribute('data-m') === m); });
   }
   function turn(n) { st.dir = CD.turn(st.dir, n); dirty = true; tick(); }
-  function setToggle(id, key, v) { st[key] = v; $(id).classList.toggle('on', v); dirty = true; }
+  function setToggle(id, key, v) { st[key] = v; $(id).classList.toggle('on', v); $(id).setAttribute('aria-pressed', v ? 'true' : 'false'); dirty = true; }
   function randomize() {
     sel = CD.randomOutfit(Math.random, CD_ITEMS);
-    dirty = true; blip(); buildItems();
+    dirty = true; blip(); buildWardrobe(); buildLayers();
   }
   $('tl').addEventListener('click', function () { ensureAudio(); turn(-1); });
   $('tr').addEventListener('click', function () { ensureAudio(); turn(1); });
-  Array.prototype.forEach.call(document.querySelectorAll('.mo'), function (b) {
+  each('.mo', function (b) {
     b.addEventListener('click', function () { ensureAudio(); tick(); setMotion(b.getAttribute('data-m')); });
   });
   $('tgOutline').addEventListener('click', function () { ensureAudio(); tick(); setToggle('tgOutline', 'outline', !st.outline); });
   $('tgSlow').addEventListener('click', function () { ensureAudio(); tick(); setToggle('tgSlow', 'slow', !st.slow); });
   $('tgAuto').addEventListener('click', function () { ensureAudio(); tick(); setToggle('tgAuto', 'auto', !st.auto); lastTurnAt = performance.now(); });
+  ['tgOutline', 'tgSlow', 'tgAuto'].forEach(function (id) { $(id).setAttribute('aria-pressed', $(id).classList.contains('on') ? 'true' : 'false'); });
   $('rnd').addEventListener('click', function () { ensureAudio(); randomize(); });
-  muteBtn.addEventListener('click', function () {
+  $('mute').addEventListener('click', function () {
     ensureAudio(); muted = !muted; drawMute();
     try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (x) {}
   });
   document.addEventListener('keydown', function (e) {
-    if (e.altKey || e.metaKey || e.ctrlKey) return;
-    if (e.key === 'ArrowLeft') { turn(-1); e.preventDefault(); } else if (e.key === 'ArrowRight') { turn(1); e.preventDefault(); }
+    if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (e.key === 'ArrowLeft') { ensureAudio(); turn(-1); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { ensureAudio(); turn(1); e.preventDefault(); }
   });
   document.addEventListener('dblclick', function (e) { e.preventDefault(); });
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
@@ -275,7 +496,7 @@
     $('tgAuto').disabled = true;
   }
 
-  // ---- 動畫迴圈 ----
+  // ---- 動畫迴圈（單一 rAF）----
   function loop(now) {
     if (!reduce) {
       var ms = CD.MOTIONS[st.motion].ms * (st.slow ? 3 : 1);
@@ -288,9 +509,9 @@
     requestAnimationFrame(loop);
   }
 
-  bgGrid = buildBg();
-  window.addEventListener('resize', layout);
-  layout(); buildTabs(); buildItems(); render();
+  var rz = 0;
+  window.addEventListener('resize', function () { cancelAnimationFrame(rz); rz = requestAnimationFrame(layout); });
+  drawMute(); buildTabs(); buildWardrobe(); buildLayers(); layout(); render();
   requestAnimationFrame(loop);
 })();
 </script>
