@@ -6,11 +6,12 @@ const assert = require('node:assert');
 
 const root = path.join(__dirname, '..');
 const ctx = vm.createContext({ console });
-['games/shared/pixel.js', 'games/crossDressing/engine.js', 'games/crossDressing/items.js'].forEach((f) => {
+['games/shared/pixel.js', 'games/crossDressing/engine.js', 'games/crossDressing/items.js', 'games/crossDressing/palette.js'].forEach((f) => {
   vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
 });
 const CD = vm.runInContext('CD', ctx);
 const PX = vm.runInContext('PX', ctx);
+const CD_PAL = vm.runInContext('CD_PAL', ctx);
 const items = JSON.parse(JSON.stringify(vm.runInContext('CD_ITEMS', ctx)));
 const FACES = ['S', 'SE', 'E', 'NE', 'N'];
 
@@ -45,7 +46,7 @@ items.forEach((it) => {
   it.palettes.forEach((pal, i) => {
     Object.keys(pal).forEach((k) => {
       assert.ok(['1', '2', '3'].includes(k), `${tag} palettes[${i}] 鍵 ${k} 非 1/2/3`);
-      assert.ok(Object.prototype.hasOwnProperty.call(PX.PAL, pal[k]), `${tag} palettes[${i}][${k}]=${pal[k]} 不在 PX.PAL`);
+      assert.ok(Object.prototype.hasOwnProperty.call(CD_PAL, pal[k]), `${tag} palettes[${i}][${k}]=${pal[k]} 不在 CD_PAL`);
     });
   });
 
