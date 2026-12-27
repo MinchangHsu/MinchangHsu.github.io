@@ -169,7 +169,7 @@
       <span class="chip">其他</span>
       <button class="k" id="rnd" data-icon="dice">隨機</button>
       <button class="k tg" id="tgAuto" data-icon="rotate">自動轉</button>
-      <button class="k tg on" id="tgOutline" data-icon="outline">輪廓線</button>
+      <button class="k tg" id="tgOutline" data-icon="outline">輪廓線</button>
       <button class="k tg" id="tgSlow" data-icon="slow">慢動作</button>
     </div>
   </section>
@@ -222,7 +222,7 @@
     top: { id: 'top_tee', color: 0 }, bottom: { id: 'bottom_shorts', color: 0 },
     shoes: { id: 'shoes_sneaker', color: 0 }, acc: { id: null, color: 0 }
   };
-  var st = { dir: 0, motion: 'stand', frame: 0, outline: true, slow: false, auto: false, tab: 0 };
+  var st = { dir: 0, motion: 'stand', frame: 0, outline: false, slow: false, auto: false, tab: 0 };
   var dirty = true, lastFrameAt = 0, lastTurnAt = 0;
   var S = 3, SD = 4, sceneH = 48, sceneLeft = 0;
   // 統計：縮圖實際建立次數（驗證縮放不重建）
