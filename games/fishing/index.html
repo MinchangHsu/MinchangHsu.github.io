@@ -101,6 +101,7 @@
 </div>
 
 <script src="../shared/pixel.js"></script>
+<script src="../shared/audio.js"></script>
 <script src="../shared/fx.js"></script>
 <script src="../shared/swim.js"></script>
 
@@ -667,14 +668,14 @@ function buildRodPieces(Lw) {
     o.type = type; o.frequency.setValueAtTime(freq, t);
     if (freqEnd) o.frequency.linearRampToValueAtTime(freqEnd, t + dur);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+    o.connect(g); g.connect(sfxOut(ctx)); o.start(t); o.stop(t + dur + 0.02);
   }
-  function sndCatch() { tone(523, 0, .12, 'triangle', .3); tone(659, .1, .12, 'triangle', .3); tone(784, .2, .22, 'triangle', .3); }
-  function sndBig() { tone(330, 0, .25, 'sine', .22, 220); }
+  function sndCatch() { tone(523, 0, .12, 'triangle', SFX.MELODY); tone(659, .1, .12, 'triangle', SFX.MELODY); tone(784, .2, .22, 'triangle', SFX.MELODY); }
+  function sndBig() { tone(330, 0, .25, 'sine', SFX.MAIN, 220); }
   var ARP = [523, 659, 784, 1047, 1319, 1568, 2093, 2637];      // 上行琶音（C 大調和弦音）；等級越高音越多
-  function sndWin(level) { var n = FX_LEVELS[Math.max(1, Math.min(5, level || 1)) - 1].notes; for (var i = 0; i < n; i++) tone(ARP[i], i * .13, .25, 'triangle', .3); }
-  function sndSnap() { tone(880, 0, .06, 'square', .14, 220); tone(165, .05, .2, 'sawtooth', .16, 110); }       // 釣線斷掉：啪 + 低音
-  function sndBreak() { tone(392, 0, .3, 'sawtooth', .2, 196); tone(294, .3, .3, 'sawtooth', .2, 147); tone(196, .6, .55, 'sawtooth', .22, 98); }   // 釣竿折斷：下行低音
+  function sndWin(level) { var n = FX_LEVELS[Math.max(1, Math.min(5, level || 1)) - 1].notes; for (var i = 0; i < n; i++) tone(ARP[i], i * .13, .25, 'triangle', SFX.MELODY); }
+  function sndSnap() { tone(880, 0, .06, 'square', SFX.SOFT, 220); tone(165, .05, .2, 'sawtooth', SFX.SOFT, 110); }       // 釣線斷掉：啪 + 低音
+  function sndBreak() { tone(392, 0, .3, 'sawtooth', SFX.MAIN, 196); tone(294, .3, .3, 'sawtooth', SFX.MAIN, 147); tone(196, .6, .55, 'sawtooth', SFX.MAIN, 98); }   // 釣竿折斷：下行低音
 
   // ---- 版面（邏輯像素座標；每次視窗改變重算整數倍率 S）----
   function snap(v) { return Math.round(v) * S; }

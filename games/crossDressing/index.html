@@ -198,6 +198,7 @@
 </footer>
 
 <script src="../shared/pixel.js"></script>
+<script src="../shared/audio.js"></script>
 <script src="engine.js"></script>
 <script src="palette.js"></script>
 <script src="items.js"></script>
@@ -238,10 +239,10 @@
     var o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + t0;
     o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
     g.gain.setValueAtTime(vol || 0.05, t); g.gain.linearRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+    o.connect(g); g.connect(sfxOut(actx)); o.start(t); o.stop(t + dur + 0.02);
   }
-  function blip() { tone(660, 0, 0.06, 'square', 0.05); tone(880, 0.05, 0.07, 'square', 0.05); }
-  function tick() { tone(440, 0, 0.04, 'square', 0.04); }
+  function blip() { tone(660, 0, 0.06, 'square', SFX.MAIN); tone(880, 0.05, 0.07, 'square', SFX.MAIN); }
+  function tick() { tone(440, 0, 0.04, 'square', SFX.SOFT); }
 
   // ---- 靜態美術 ----
   function recolor(g, map) {

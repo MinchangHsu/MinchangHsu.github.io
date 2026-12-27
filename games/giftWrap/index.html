@@ -14,27 +14,27 @@
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
     touch-action: none; overscroll-behavior: none;
   }
-  #stage { position: relative; width: calc(71 * var(--s)); height: calc(160 * var(--s)); }
+  #stage { position: relative; width: calc(110 * var(--s)); height: calc(160 * var(--s)); }
   #cv { display: block; width: 100%; height: 100%; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: none; }
   #ui { position: absolute; inset: 0; pointer-events: none; }
-  .t { position: absolute; left: calc(5 * var(--s)); width: calc(61 * var(--s)); text-align: center;
+  .t { position: absolute; left: calc(15 * var(--s)); width: calc(80 * var(--s)); text-align: center;
        color: #f7fbfc; font-weight: bold; white-space: nowrap; }
   #t1 { top: calc(38.5 * var(--s)); height: calc(8 * var(--s)); line-height: calc(8 * var(--s)); font-size: calc(4.6 * var(--s)); color: #cfe0e8; }
   #btn {
-    position: absolute; left: calc(14 * var(--s)); top: calc(118 * var(--s)); width: calc(43 * var(--s)); height: calc(10 * var(--s));
+    position: absolute; left: calc(30 * var(--s)); top: calc(124 * var(--s)); width: calc(50 * var(--s)); height: calc(12 * var(--s));
     border: var(--s) solid #1a1226; background: #3f9b4f; color: #f7fbfc; font-weight: bold;
-    font-size: calc(4.6 * var(--s)); line-height: calc(8 * var(--s)); text-align: center; padding: 0;
+    font-size: calc(5 * var(--s)); line-height: calc(9 * var(--s)); text-align: center; padding: 0;
     box-shadow: inset 0 calc(-2 * var(--s)) 0 #256b3a; pointer-events: auto; cursor: pointer; border-radius: 0; font-family: inherit;
   }
   #btn:active { transform: translateY(var(--s)); }
-  #btn.start { left: calc(11 * var(--s)); top: calc(115 * var(--s)); width: calc(49 * var(--s)); height: calc(17 * var(--s));
+  #btn.start { left: calc(24 * var(--s)); top: calc(127 * var(--s)); width: calc(62 * var(--s)); height: calc(17 * var(--s));
     background: #f6c33a; color: #1a1226; font-size: calc(6.4 * var(--s)); line-height: calc(14 * var(--s));
     box-shadow: inset 0 calc(-2 * var(--s)) 0 #d98a1f; }
   .lbl { position: absolute; top: calc(42.5 * var(--s)); height: calc(5 * var(--s)); line-height: calc(5 * var(--s));
          font-size: calc(2.9 * var(--s)); font-weight: bold; color: #cfe0e8; text-align: center; white-space: nowrap; }
-  #lblL { left: calc(14 * var(--s)); width: calc(20 * var(--s)); }
-  #lblR { left: calc(36 * var(--s)); width: calc(21 * var(--s)); }
-  #diff { position: absolute; left: calc(11 * var(--s)); top: calc(135 * var(--s)); width: calc(49 * var(--s)); height: calc(11 * var(--s));
+  #lblL { left: calc(24 * var(--s)); width: calc(30 * var(--s)); }
+  #lblR { left: calc(55 * var(--s)); width: calc(35 * var(--s)); }
+  #diff { position: absolute; left: calc(24 * var(--s)); top: calc(147 * var(--s)); width: calc(62 * var(--s)); height: calc(11 * var(--s));
           display: flex; gap: calc(1 * var(--s)); pointer-events: auto; }
   #diff button { flex: 1; border: var(--s) solid #1a1226; background: #4a2e24; color: #cfe0e8; font-weight: bold; font-family: inherit;
                  font-size: calc(4.2 * var(--s)); padding: 0; cursor: pointer; border-radius: 0; line-height: calc(8 * var(--s)); }
@@ -55,7 +55,7 @@
 </head>
 <body>
 <div id="stage">
-  <canvas id="cv" width="71" height="160"></canvas>
+  <canvas id="cv" width="110" height="160"></canvas>
   <div id="ui">
     <div id="t1" class="t hidden"></div>
     <div id="lblL" class="lbl hidden">累積禮物箱</div>
@@ -72,6 +72,7 @@
 </div>
 
 <script src="../shared/pixel.js"></script>
+<script src="../shared/audio.js"></script>
 <script src="../shared/fx.js"></script>
 
 <script id="logic">
@@ -224,7 +225,8 @@ var PAL = {
   G: '#3f9b4f', g: '#256b3a', F: '#0f3b2a', f: '#175238', Y: '#f6c33a', y: '#d98a1f', T: '#7b5a3c', t: '#4a2e24',
   S: '#f1c9a0', M: '#a3b1bd', B: '#3b8fb0', V: '#7a4a8a', C: '#7ccbd6', L: '#c9b8f0', Q: '#f7c6d9'
 };
-var LW = 71, LH = 160;
+var LW = 110, LH = 160;                              // 畫面寬 110 × 高 160（比原本 71 寬，兩側多裝飾）
+var CS = 10, PITCH = 11, BOARD_X = 28, BOARD_Y = 66, TC = 6;   // 棋盤格 10、間距 11；方塊盤小格 6
 var FONT = {
   '0': '01110 10001 10011 10101 11001 10001 01110', '1': '00100 01100 00100 00100 00100 00100 01110',
   '2': '01110 10001 00001 00010 00100 01000 11111', '3': '11110 00001 00001 01110 00001 00001 11110',
@@ -265,21 +267,20 @@ function panel(g, x, y, w, h, fill) {
   for (i = 1; i < h - 1; i++) if ((i >> 1) & 1) { set(g, x + 1, y + i, 'R'); set(g, x + w - 2, y + i, 'R'); }
   rect(g, x + 2, y + 2, w - 4, h - 4, fill || 'F');
 }
-var BLK = {
-  red: ['KKKKKKKK', 'KRRpRRpK', 'KRRpRRpK', 'KppppppK', 'KRRpRRpK', 'KRRpRRpK', 'KppppppK', 'KKKKKKKK'],
-  grn: ['KKKKKKKK', 'KGgGGgGK', 'KgGGgGGK', 'KGGgGGgK', 'KGgGGgGK', 'KgGGgGGK', 'KGGgGGgK', 'KKKKKKKK'],
-  wht: ['KKKKKKKK', 'KWWWWWWK', 'KWMWWMWK', 'KWWWWWWK', 'KWWMWWMK', 'KWWWWWWK', 'KMWWMWWK', 'KKKKKKKK'],
-  gld: ['KKKKKKKK', 'KYYYYYYK', 'KYYyyYYK', 'KYyYYyYK', 'KyyYYyyK', 'KYyyyyYK', 'KYYyyYYK', 'KKKKKKKK']
-};
-function block8(kind, flash) {
-  var g = mk(8, 8); blit(g, BLK[kind], 0, 0);
-  if (kind === 'gld') blit(g, ['..yy..', '.yYYy.', 'yYYYYy', '.yYYy.', '..yy..'], 1, 1);
-  if (flash) for (var y = 1; y < 7; y++) for (var x = 1; x < 7; x++) set(g, x, y, 'W');
-  return paint(g);
-}
-function block5(kind) {
-  var base = { red: 'R', grn: 'G', wht: 'W', gld: 'Y' }[kind], alt = { red: 'p', grn: 'g', wht: 'M', gld: 'y' }[kind];
-  var g = mk(5, 5, 'K'); rect(g, 1, 1, 3, 3, base); set(g, 2, 2, alt); set(g, 1, 3, alt); set(g, 3, 1, alt);
+// 任意邊長的方塊：黑框 + 花紋（紅格紋／綠斜紋／白圓點／黃金星）；整塊同色
+function blockN(kind, n, flash) {
+  var g = mk(n, n, 'K'), i, j, c;
+  for (j = 1; j < n - 1; j++) for (i = 1; i < n - 1; i++) {
+    if (kind === 'red') c = (i % 3 === 0 || j % 3 === 0) ? 'p' : 'R';
+    else if (kind === 'grn') c = ((i + j) % 4 < 2) ? 'G' : 'g';
+    else if (kind === 'wht') c = (n > 7 ? (i % 3 === 1 && j % 3 === 1) : (i === 2 && j === 2)) ? 'M' : 'W';
+    else c = (i === n - 2 || j === n - 2) ? 'y' : 'Y';
+    set(g, i, j, flash ? 'W' : c);
+  }
+  if (kind === 'gld' && !flash) {
+    if (n >= 8) { var m = n >> 1; [[0, -2], [0, -1], [0, 0], [0, 1], [-1, 0], [1, 0], [-2, 0], [2, 0], [-1, -1], [1, 1], [-1, 1], [1, -1]].forEach(function (d) { set(g, m + d[0], m + d[1], 'y'); }); }
+    else set(g, 2, 2, 'y');
+  }
   return paint(g);
 }
 function tree(g, x, y) {
@@ -329,29 +330,29 @@ function openedBox(id, tier) { // 已開啟的箱子：邊框顏色表示一般�
 function buildScene() {
   var g = mk(LW, LH, 'N'), i, j;
   for (i = 0; i < 44; i += 6) rect(g, 0, i, LW, 3, 'n');
-  [[5, 5], [20, 10], [44, 6], [60, 12], [34, 3], [10, 28]].forEach(function (s) { set(g, s[0], s[1], 'W'); });
-  rect(g, 0, 34, LW, 92, 't');
-  rect(g, 0, 124, LW, LH - 124, 'T');
-  for (i = 0; i < LW; i += 12) rect(g, i, 124, 1, LH - 124, 't');
-  rect(g, 0, 124, LW, 1, 'K');
+  [[5, 5], [20, 10], [44, 6], [60, 12], [34, 3], [10, 28], [80, 4], [96, 10], [70, 26], [102, 22], [88, 30]].forEach(function (s) { set(g, s[0], s[1], 'W'); });
+  rect(g, 0, 34, LW, 94, 't');
+  rect(g, 0, 128, LW, LH - 128, 'T');
+  for (i = 0; i < LW; i += 14) rect(g, i, 128, 1, LH - 128, 't');
+  rect(g, 0, 128, LW, 1, 'K');
   [0, 1].forEach(function (side) {
-    var x0 = side ? 57 : 0;
-    rect(g, x0, 38, 14, 58, 'R');
-    for (i = 0; i < 14; i += 3) rect(g, x0 + i, 38, 1, 58, 'r');
-    for (j = 0; j < 6; j++) set(g, x0 + (side ? 0 : 13), 38 + j * 10, 'r');
-    rect(g, side ? 56 : 13, 38, 1, 58, 'K');
-    rect(g, x0, 35, 14, 4, 'r'); rect(g, x0, 38, 14, 1, 'K');
+    var x0 = side ? LW - 17 : 0;
+    rect(g, x0, 38, 17, 70, 'R');
+    for (i = 0; i < 17; i += 3) rect(g, x0 + i, 38, 1, 70, 'r');
+    for (j = 0; j < 7; j++) set(g, x0 + (side ? 0 : 16), 38 + j * 10, 'r');
+    rect(g, side ? x0 - 1 : 16, 38, 1, 70, 'K');
+    rect(g, x0, 35, 17, 4, 'r'); rect(g, x0, 38, 17, 1, 'K');
   });
-  tree(g, 2, 15); tree(g, 53, 15); santa(g, 20, 15);
+  tree(g, 24, 18); tree(g, LW - 42, 18); tree(g, 3, 15); tree(g, LW - 21, 15); santa(g, 44, 15);
   // 統計面板（外框；內容依畫面另畫）
-  panel(g, 12, 40, 47, 20, 'F');
-  rect(g, 34, 43, 1, 14, 'g');
+  panel(g, 20, 40, 70, 20, 'F');
+  rect(g, 54, 43, 1, 14, 'g');
   // 棋盤
-  panel(g, 11, 62, 49, 49, 'F');
-  for (i = 0; i < 5; i++) for (j = 0; j < 5; j++) rect(g, BOARD_X + j * 9, BOARD_Y + i * 9, 8, 8, 'f');
+  panel(g, 24, 62, 62, 62, 'F');
+  for (i = 0; i < 5; i++) for (j = 0; j < 5; j++) rect(g, BOARD_X + j * PITCH, BOARD_Y + i * PITCH, CS, CS, 'f');
   return g;
 }
-function buildTray() { var g = mk(49, 20, '.'); panel(g, 0, 0, 49, 20, 't'); return paint(g); }
+function buildTray() { var g = mk(62, 26, '.'); panel(g, 0, 0, 62, 26, 't'); return paint(g); }
 function buildGiftIcon(body, ribbon) { // 開始畫面「可獲得獎勵」的禮物圖示（右上角 ? 小標）
   var g = mk(9, 9, 'K'); rect(g, 1, 1, 7, 7, 'Y'); rect(g, 2, 4, 5, 3, body); rect(g, 2, 4, 5, 1, 'K');
   rect(g, 4, 3, 1, 4, ribbon); set(g, 3, 2, ribbon); set(g, 5, 2, ribbon);
@@ -377,7 +378,6 @@ function buildDim() { // 變暗：棋盤格點陣（不用半透明）
   for (var y = 0; y < LH; y++) for (var x = 0; x < LW; x++) if ((x + y) % 2 === 0) g.p[y][x] = 'K';
   return paint(g);
 }
-var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
 </script>
 
 <script id="main">
@@ -391,8 +391,8 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
 
   var scene = paint(buildScene()), dim = buildDim(), homeIcon = buildHome(), tray = buildTray();
   var giftN = buildGiftIcon('R', 'G'), giftG = buildGiftIcon('y', 'Y');
-  var spr8 = {}, spr8f = {}, spr5 = {};
-  ['red', 'grn', 'wht', 'gld'].forEach(function (k) { spr8[k] = block8(k); spr8f[k] = block8(k, true); spr5[k] = block5(k); });
+  var sprB = {}, sprBf = {}, sprT = {};
+  ['red', 'grn', 'wht', 'gld'].forEach(function (k) { sprB[k] = blockN(k, CS); sprBf[k] = blockN(k, CS, true); sprT[k] = blockN(k, TC); });
   var boxes = { closed: buildBox('closed'), gold: buildBox('gold') };
   var openCache = {};
   function openSprite(id, tier) { var k = id + tier; return openCache[k] || (openCache[k] = openedBox(id, tier)); }
@@ -402,10 +402,10 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
   var sparks = [], lastNow = 0, actx = null, summaryTimer = 0;
   var ARP = [523, 659, 784, 1047, 1319, 1568, 2093, 2637];
   var st, screen = 'start', fx, drag, resultAt, boxState, boxReward, openedCount, boxList, raf = 0, counted = false;
-  var SLOT_X = [21, 35.5, 50];
-  var TRAY_Y = 124;
-  var LIFT = 14;
-  var VIEW_Y = 53, VIEW_H = 40, ROW = 13;
+  var SLOT_X = [37, 55, 73];
+  var TRAY_Y = 140;
+  var LIFT = 16;
+  var VIEW_Y = 53, VIEW_H = 44, ROW = 14, COLS = 5;
   var scrollY = 0, sc = null;
   var KEY = 'giftWrap.totalBoxes', DKEY = 'giftWrap.difficulty';
   var diffEl = document.getElementById('diff'), difficulty = 'normal';
@@ -420,10 +420,10 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
   function getTotal() { try { return parseInt(localStorage.getItem(KEY), 10) || 0; } catch (e) { return 0; } }
   function addTotal(n) { try { localStorage.setItem(KEY, String(getTotal() + n)); } catch (e) {} }
 
-  function rowsOf() { return Math.ceil(boxList.length / 4); }
+  function rowsOf() { return Math.ceil(boxList.length / COLS); }
   function maxScroll() { return Math.max(0, rowsOf() * ROW + 1 - VIEW_H); }
   function setScroll(v) { scrollY = Math.max(0, Math.min(maxScroll(), Math.round(v))); kick(); }
-  function boxPos(i) { return { x: 10 + (i % 4) * ROW, y: 54 + Math.floor(i / 4) * ROW - scrollY }; }
+  function boxPos(i) { return { x: 21 + (i % COLS) * ROW, y: 54 + Math.floor(i / COLS) * ROW - scrollY }; }
 
   // ---- 畫面切換 ----
   function hideAll() { t1.classList.add('hidden'); btn.classList.add('hidden'); lblL.classList.add('hidden'); lblR.classList.add('hidden'); btn.className = 'hidden'; btn.removeAttribute('data-mode'); diffEl.classList.add('hidden'); }
@@ -460,7 +460,7 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
   }
   function numAt(n, cx, y) { var c = numCanvas(n); ctx.drawImage(c, Math.round(cx - c.width / 2), y); }
   function drawPips() {
-    var n = st.rounds, w = n * 5 + 2, x0 = Math.round(35.5 - w / 2);   // 回合點置中，回合數不同寬度跟著變
+    var n = st.rounds, w = n * 5 + 2, x0 = Math.round(55 - w / 2);   // 回合點置中，回合數不同寬度跟著變
     ctx.fillStyle = PAL.K; ctx.fillRect(x0 - 1, 31, w + 2, 7);
     ctx.fillStyle = PAL.F; ctx.fillRect(x0, 32, w, 5);
     for (var i = 0; i < n; i++) {
@@ -469,7 +469,7 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
       ctx.fillRect(x0 + 2 + i * 5, 33, 3, 3);
     }
   }
-  function slotOrigin(i, p) { return { x: Math.round(SLOT_X[i] - p.shape.w * 5 / 2), y: Math.round(TRAY_Y - p.shape.h * 5 / 2) }; }
+  function slotOrigin(i, p) { return { x: Math.round(SLOT_X[i] - p.shape.w * TC / 2), y: Math.round(TRAY_Y - p.shape.h * TC / 2) }; }
   function target() {
     if (!drag) return null;
     var p = st.hand[drag.slot], w = p.shape.w * PITCH, h = p.shape.h * PITCH;
@@ -477,31 +477,31 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
     var c = Math.round((left - BOARD_X) / PITCH), r = Math.round((top - BOARD_Y) / PITCH);
     return { r: r, c: c, left: left, top: top, ok: canPlace(st.board, p.shape, r, c) };
   }
-  var GIFT_N = { x: 37, y: 48 }, GIFT_G = { x: 46, y: 48 };
+  var GIFT_N = { x: 60, y: 48 }, GIFT_G = { x: 72, y: 48 };
   function drawStart() {
     ctx.drawImage(scene, 0, 0);
     ctx.drawImage(homeIcon, 2, 2);
-    numAt(getTotal(), 24, 49);
+    numAt(getTotal(), 38, 49);
     ctx.drawImage(giftN, GIFT_N.x, GIFT_N.y); ctx.drawImage(giftG, GIFT_G.x, GIFT_G.y);
-    DECOR.forEach(function (d) { ctx.drawImage(spr8[d[2]], BOARD_X + d[1] * PITCH, BOARD_Y + d[0] * PITCH); });
+    DECOR.forEach(function (d) { ctx.drawImage(sprB[d[2]], BOARD_X + d[1] * PITCH, BOARD_Y + d[0] * PITCH); });
   }
   function drawPlay(now) {
     ctx.drawImage(scene, 0, 0);
     ctx.drawImage(homeIcon, 2, 2);
     drawPips();
     // 統計：一般／黃金禮物數
-    ctx.drawImage(statIcons.n, 22, 43);
-    ctx.drawImage(statIcons.g, 43, 43);
-    numAt(st.normal, 24, 49); numAt(st.gold, 46, 49);
-    ctx.drawImage(tray, 11, 114);
+    ctx.drawImage(statIcons.n, 35, 43);
+    ctx.drawImage(statIcons.g, 70, 43);
+    numAt(st.normal, 38, 49); numAt(st.gold, 72, 49);
+    ctx.drawImage(tray, 24, 127);
     var i, j;
     for (i = 0; i < GW.SIZE; i++) for (j = 0; j < GW.SIZE; j++) {
-      var k = st.board[i][j]; if (k) ctx.drawImage(spr8[k], BOARD_X + j * PITCH, BOARD_Y + i * PITCH);
+      var k = st.board[i][j]; if (k) ctx.drawImage(sprB[k], BOARD_X + j * PITCH, BOARD_Y + i * PITCH);
     }
     fx = fx.filter(function (f) { return now - f.t0 < 360; });
     fx.forEach(function (f) {
       var on = Math.floor((now - f.t0) / 60) % 2 === 0;
-      ctx.drawImage(on ? spr8f[f.kind] : spr8[f.kind], BOARD_X + f.c * PITCH, BOARD_Y + f.r * PITCH);
+      ctx.drawImage(on ? sprBf[f.kind] : sprB[f.kind], BOARD_X + f.c * PITCH, BOARD_Y + f.r * PITCH);
     });
     var t = target();
     if (t && t.ok) {
@@ -509,17 +509,17 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
       ctx.fillStyle = PAL.G;
       p0.shape.cells.forEach(function (cl) {
         var x0 = BOARD_X + (t.c + cl[1]) * PITCH, y0 = BOARD_Y + (t.r + cl[0]) * PITCH;
-        for (var y = 0; y < 8; y++) for (var x = 0; x < 8; x++) if ((x + y) % 2 === 0) ctx.fillRect(x0 + x, y0 + y, 1, 1);
+        for (var y = 0; y < CS; y++) for (var x = 0; x < CS; x++) if ((x + y) % 2 === 0) ctx.fillRect(x0 + x, y0 + y, 1, 1);
       });
     }
     st.hand.forEach(function (p, s) {
       if (!p || (drag && drag.slot === s)) return;
       var o = slotOrigin(s, p);
-      p.shape.cells.forEach(function (cl) { ctx.drawImage(spr5[p.kind], o.x + cl[1] * 5, o.y + cl[0] * 5); });
+      p.shape.cells.forEach(function (cl) { ctx.drawImage(sprT[p.kind], o.x + cl[1] * TC, o.y + cl[0] * TC); });
     });
     if (drag) {
       var p = st.hand[drag.slot], bx = Math.round(drag.x - p.shape.w * PITCH / 2), by = Math.round(drag.y - LIFT - p.shape.h * PITCH);
-      p.shape.cells.forEach(function (cl) { ctx.drawImage(spr8[p.kind], bx + cl[1] * PITCH, by + cl[0] * PITCH); });
+      p.shape.cells.forEach(function (cl) { ctx.drawImage(sprB[p.kind], bx + cl[1] * PITCH, by + cl[0] * PITCH); });
     }
   }
   var statIcons = (function () {
@@ -532,7 +532,7 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
     ctx.drawImage(dim, 0, 0);
     panel2();
     var n = boxList.length;
-    ctx.save(); ctx.beginPath(); ctx.rect(7, VIEW_Y, 57, VIEW_H); ctx.clip();
+    ctx.save(); ctx.beginPath(); ctx.rect(17, VIEW_Y, 73, VIEW_H); ctx.clip();
     for (var i = 0; i < n; i++) {
       var o = boxPos(i);
       if (o.y > VIEW_Y + VIEW_H || o.y + 11 < VIEW_Y) continue;
@@ -542,8 +542,8 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
     var ms = maxScroll();
     if (ms > 0) {
       var th = Math.max(5, Math.round(VIEW_H * VIEW_H / (rowsOf() * ROW + 1)));
-      ctx.fillStyle = PAL.g; ctx.fillRect(61, VIEW_Y, 2, VIEW_H);
-      ctx.fillStyle = PAL.Y; ctx.fillRect(61, VIEW_Y + Math.round((VIEW_H - th) * scrollY / ms), 2, th);
+      ctx.fillStyle = PAL.g; ctx.fillRect(91, VIEW_Y, 2, VIEW_H);
+      ctx.fillStyle = PAL.Y; ctx.fillRect(91, VIEW_Y + Math.round((VIEW_H - th) * scrollY / ms), 2, th);
     }
     ctx.drawImage(homeIcon, 2, 2);
     drawSparks(performance.now());
@@ -551,12 +551,12 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
   var resultPanel = null;
   function panel2() {
     if (!resultPanel) {
-      var g = mk(61, 106, '.'); panel(g, 0, 0, 61, 106, 'F');
-      for (var i = 0; i < 57; i += 2) set(g, 2 + i, 2, 'W');
-      rect(g, 4, 19, 53, 1, 'g'); rect(g, 4, 66, 53, 1, 'g');
+      var g = mk(80, 112, '.'); panel(g, 0, 0, 80, 112, 'F');
+      for (var i = 0; i < 76; i += 2) set(g, 2 + i, 2, 'W');
+      rect(g, 4, 19, 72, 1, 'g'); rect(g, 4, 68, 72, 1, 'g');
       resultPanel = paint(g);
     }
-    ctx.drawImage(resultPanel, 5, 30);
+    ctx.drawImage(resultPanel, 15, 30);
   }
   function render(now) {
     if (screen === 'play') drawPlay(now); else if (screen === 'start') drawStart(); else drawResult();
@@ -604,22 +604,22 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
 
   // ---- 煙火（共用 shared/fx.js）：一次開啟的箱子越多，等級越高 ----
   function ensureAudio() {
-    if (!actx) { try { var A = window.AudioContext || window.webkitAudioContext; if (A) actx = new A(); } catch (e) {} }
+    if (!actx) { try { var A = window.AudioContext || window.webkitAudioContext; if (A) { actx = new A(); } } catch (e) {} }
     if (actx && actx.state === 'suspended') actx.resume();
   }
   function tone(freq, at, dur, type, vol) {
     if (!actx) return;
     var o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + at;
     o.type = type || 'triangle'; o.frequency.value = freq;
-    g.gain.setValueAtTime(vol || 0.06, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g); g.connect(actx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+    g.gain.setValueAtTime(vol || SFX.MELODY, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(sfxOut(actx)); o.start(t0); o.stop(t0 + dur + 0.02);
   }
   // 放下方塊的短促「啪」；消除時依消掉的行列數往上爬音階，含黃金格再加閃亮高音
-  function sfxPlace() { tone(196, 0, 0.07, 'square', 0.04); tone(147, 0.03, 0.09, 'square', 0.035); }
+  function sfxPlace() { tone(196, 0, 0.07, 'square', SFX.SOFT); tone(147, 0.03, 0.09, 'square', SFX.SOFT); }
   function sfxClear(res) {
     var lines = Math.max(1, Math.round(res.cleared.length / GW.SIZE)), n = Math.min(8, 2 + lines * 2), i;
-    for (i = 0; i < n; i++) tone(ARP[i], 0.08 + i * 0.07, 0.2, 'triangle', 0.06);
-    if (res.gold > 0) { tone(2093, 0.1 + n * 0.07, 0.25, 'sine', 0.05); tone(2637, 0.18 + n * 0.07, 0.3, 'sine', 0.05); }
+    for (i = 0; i < n; i++) tone(ARP[i], 0.08 + i * 0.07, 0.2, 'triangle', SFX.MELODY);
+    if (res.gold > 0) { tone(2093, 0.1 + n * 0.07, 0.25, 'sine', SFX.MAIN); tone(2637, 0.18 + n * 0.07, 0.3, 'sine', SFX.MAIN); }
   }
   function fxDuration(level) { var L = FX_LEVELS[level - 1]; return Math.round((1.7 + L.bursts * 0.35) * 1000); }
   function celebrate(opened) {
@@ -689,7 +689,7 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
       return;
     }
     if (screen === 'result') {
-      if (p.x >= 7 && p.x < 64 && p.y >= VIEW_Y && p.y < VIEW_Y + VIEW_H) {
+      if (p.x >= 17 && p.x < 93 && p.y >= VIEW_Y && p.y < VIEW_Y + VIEW_H) {
         sc = { id: e.pointerId, y0: p.y, s0: scrollY, moved: false, px: p.x, py: p.y };
         try { cv.setPointerCapture(e.pointerId); } catch (err) {}
       }
@@ -697,9 +697,9 @@ var BOARD_X = 14, BOARD_Y = 65, PITCH = 9;
     }
     ensureAudio();
     if (st.over || resultAt) return;
-    if (p.y < 112 || p.y > 136) return;
+    if (p.y < 125 || p.y > 155) return;
     for (var s = 0; s < GW.HAND; s++) {
-      if (st.hand[s] && Math.abs(p.x - SLOT_X[s]) <= 7.25) {
+      if (st.hand[s] && Math.abs(p.x - SLOT_X[s]) <= 9) {
         drag = { slot: s, x: p.x, y: p.y, id: e.pointerId };
         try { cv.setPointerCapture(e.pointerId); } catch (err) {}
         e.preventDefault(); kick(); return;
