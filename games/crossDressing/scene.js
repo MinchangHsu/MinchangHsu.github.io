@@ -8,7 +8,15 @@
  *   panel(w,h,kind)     w×h；最後 1 列為深色立體底；frame 外框厚 CD_ART.FRAME_INSET（5）格，中間透明
  *   button(w,h,state)   w×h；normal/on 最後 1 列為立體底，down 整體下移 1 格、無立體底
  *   icon(name)          10×10
- *   scene(w,h)          w×h（建議 w ≥ 48、h ≥ 36）；sceneFloorY(h) = 小台台面的上緣內側列，小人腳底對齊此列
+ *   scene(w,h)          w×h；要放小人時建議 ≥ 64×48（更小不拋錯，但窗與簾幕會擠在一起）
+ *   sceneFloorY(h)      = ft + max(2, round((h - ft) * 0.42))，ft = round(h * 0.66)（地板上緣）；
+ *                       只依 h 決定，例：sceneFloorY(44) = 35、sceneFloorY(48) = 39。
+ *                       此列在小台台面內（台面外輪廓列為 sceneFloorY - 2）。
+ *                       對齊規則（Task 4）：小人用 CD.compose(..., outline=true) 得 20×26 格子，其最低的非空列
+ *                       （stand 姿勢為第 24 列，即腳底下方的輪廓列）放在場景的 sceneFloorY 列上，
+ *                       同倍率時：小人格子左上角 y = sceneFloorY(h) - 24（場景格）。
+ *                       不同倍率時（場景 Ss、小人 Sd，單位 CSS px）：讓小人第 24 列的下緣貼齊場景 sceneFloorY 列的下緣，
+ *                       即 dollTop = sceneTop + (sceneFloorY(h) + 1) * Ss - 25 * Sd。
  *   shelf(w)            w×36（w ≥ 72；w < 85 時省略吊燈）
  *   furniture()         128×44
  *   tag(w)              w×11
@@ -237,14 +245,14 @@ var CD_ART = (function () {
     motion: [
       '......ZZ..',
       '......ZZ..',
-      '...ZZZZ...',
-      '..Z.ZZ.Z..',
       '....ZZ..Z.',
+      '...ZZZZZ..',
+      '..Z.ZZ....',
+      '.Z..ZZ....',
       '...ZZZZ...',
       '..ZZ..ZZ..',
-      '.ZZ....Z..',
-      'ZZ.....ZZ.',
-      '..........'],
+      '.ZZ....ZZ.',
+      'ZZ......Z.'],
     dice: [
       'ZZZZZZZZZZ',
       'Z........Z',
@@ -257,27 +265,27 @@ var CD_ART = (function () {
       'Z........Z',
       'ZZZZZZZZZZ'],
     rotate: [
-      '...ZZZZ.ZZ',
-      '.ZZZZZZZZZ',
-      '.ZZ....ZZZ',
-      'ZZ....ZZZZ',
+      '..ZZZZ....',
+      '.ZZZZZZ...',
+      'ZZ....ZZ..',
+      'ZZ...ZZZZZ',
+      'ZZ....ZZZ.',
+      'ZZ.....Z..',
       'ZZ........',
-      'ZZ........',
-      'ZZ......ZZ',
-      '.ZZ....ZZ.',
-      '.ZZZZZZZZ.',
-      '...ZZZZ...'],
+      '.ZZ...ZZ..',
+      '..ZZZZZ...',
+      '..........'],
     outline: [
-      'ZZZ.ZZ.ZZZ',
-      'Z........Z',
-      'Z........Z',
       '..........',
-      'Z........Z',
-      'Z........Z',
+      '.ZZ.ZZ.ZZ.',
+      '.Z......Z.',
       '..........',
-      'Z........Z',
-      'Z........Z',
-      'ZZZ.ZZ.ZZZ'],
+      '.Z......Z.',
+      '.Z......Z.',
+      '..........',
+      '.Z......Z.',
+      '.ZZ.ZZ.ZZ.',
+      '..........'],
     slow: [
       'ZZZZZZZZZZ',
       '.Z......Z.',
