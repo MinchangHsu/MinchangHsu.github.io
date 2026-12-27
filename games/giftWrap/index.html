@@ -386,6 +386,13 @@ function buildHome() {
   blit(g, ['.....K.....', '....KMK....', '...KMMMK...', '..KMMMMMK..', '.KMMMMMMMK.', 'KKMMMMMMMKK', '.KMMKKKMMK.', '.KMMKVKMMK.', '.KMMKVKMMK.', '.KKKKKKKKK.'], 0, 0);
   return paint(g);
 }
+function buildSpeaker(muted) { // 喇叭圖示；靜音時畫紅色 X
+  var g = mk(11, 10, '.');
+  blit(g, ['.....K.....', '...KKMK....', '.KKMMMK....', 'KMMMMMK....', 'KMMMMMK....', 'KMMMMMK....', '.KKMMMK....', '...KKMK....', '.....K.....', '...........'], 0, 0);
+  if (muted) { for (var i = 0; i < 5; i++) { set(g, 6 + i, 2 + i, 'R'); set(g, 10 - i, 2 + i, 'R'); } }
+  else { blit(g, ['.......M...', '........M..', '..........M', '..........M', '..........M', '........M..', '.......M...'], 0, 1); }
+  return paint(g);
+}
 function buildBox(state) { // 'closed' | 'gold' | 'open'
   var g = mk(11, 11, 'K');
   rect(g, 1, 1, 9, 9, state === 'gold' ? 'Y' : (state === 'open' ? 'F' : 'w'));
@@ -413,6 +420,9 @@ function buildDim() { // 變暗：棋盤格點陣（不用半透明）
 
   var scene = paint(buildScene()), dim = buildDim(), homeIcon = buildHome(), tray = buildTray();
   var giftN = buildGiftIcon('R', 'G'), giftG = buildGiftIcon('y', 'Y');
+  var MKEY = 'giftWrap.muted', muted = false;
+  try { muted = localStorage.getItem(MKEY) === '1'; } catch (e) {}
+  var speakerOn = buildSpeaker(false), speakerOff = buildSpeaker(true);
   var sprB = {}, sprBf = {}, sprT = {};
   ['red', 'grn', 'wht', 'gld'].forEach(function (k) { sprB[k] = blockN(k, CS); sprBf[k] = blockN(k, CS, true); sprT[k] = blockN(k, TC); });
   var boxes = { closed: buildBox('closed'), gold: buildBox('gold') };
@@ -482,6 +492,7 @@ function buildDim() { // 變暗：棋盤格點陣（不用半透明）
     return numCache[k];
   }
   function numAt(n, cx, y) { var c = numCanvas(n); ctx.drawImage(c, Math.round(cx - c.width / 2), y); }
+  function drawTopBar() { ctx.drawImage(homeIcon, 2, 2); ctx.drawImage(muted ? speakerOff : speakerOn, LW - 13, 2); }
   function drawPips() {
     var n = st.rounds, w = n * 5 + 2, x0 = Math.round(55 - w / 2);   // 回合點置中，回合數不同寬度跟著變
     ctx.fillStyle = PAL.K; ctx.fillRect(x0 - 1, 31, w + 2, 7);
@@ -503,14 +514,14 @@ function buildDim() { // 變暗：棋盤格點陣（不用半透明）
   var GIFT_N = { x: 60, y: 48 }, GIFT_G = { x: 72, y: 48 };
   function drawStart() {
     ctx.drawImage(scene, 0, 0);
-    ctx.drawImage(homeIcon, 2, 2);
+    drawTopBar();
     numAt(getTotal(), 38, 49);
     ctx.drawImage(giftN, GIFT_N.x, GIFT_N.y); ctx.drawImage(giftG, GIFT_G.x, GIFT_G.y);
     DECOR.forEach(function (d) { ctx.drawImage(sprB[d[2]], BOARD_X + d[1] * PITCH, BOARD_Y + d[0] * PITCH); });
   }
   function drawPlay(now) {
     ctx.drawImage(scene, 0, 0);
-    ctx.drawImage(homeIcon, 2, 2);
+    drawTopBar();
     drawPips();
     // 統計：一般／黃金禮物數
     ctx.drawImage(statIcons.n, 35, 43);
@@ -570,7 +581,7 @@ function buildDim() { // 變暗：棋盤格點陣（不用半透明）
       ctx.fillStyle = PAL.g; ctx.fillRect(91, VIEW_Y, 2, VIEW_H);
       ctx.fillStyle = PAL.Y; ctx.fillRect(91, VIEW_Y + Math.round((VIEW_H - th) * scrollY / ms), 2, th);
     }
-    ctx.drawImage(homeIcon, 2, 2);
+    drawTopBar();
     drawSparks(performance.now());
   }
   var resultPanel = null;
@@ -633,7 +644,7 @@ function buildDim() { // 變暗：棋盤格點陣（不用半透明）
     if (actx && actx.state === 'suspended') actx.resume();
   }
   function tone(freq, at, dur, type, vol) {
-    if (!actx) return;
+    if (!actx || muted) return;
     var o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + at;
     o.type = type || 'triangle'; o.frequency.value = freq;
     g.gain.setValueAtTime(vol || SFX.MELODY, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -728,10 +739,12 @@ function buildDim() { // 變暗：棋盤格點陣（不用半透明）
 
   // ---- 輸入 ----
   function inHome(p) { return p.x >= 0 && p.x <= 14 && p.y >= 0 && p.y <= 14; }
+  function inMute(p) { return p.x >= LW - 15 && p.x <= LW && p.y >= 0 && p.y <= 14; }
   function inRect(p, o) { return p.x >= o.x - 1 && p.x < o.x + 10 && p.y >= o.y - 2 && p.y < o.y + 10; }
   cv.addEventListener('pointerdown', function (e) {
     var p = toLogic(e);
     if (inHome(p)) { location.href = '../index.html'; return; }
+    if (inMute(p)) { ensureAudio(); muted = !muted; try { localStorage.setItem(MKEY, muted ? '1' : '0'); } catch (err) {} kick(); return; }
     if (screen === 'start') {
       if (inRect(p, GIFT_N)) openInfo('normal'); else if (inRect(p, GIFT_G)) openInfo('gold');
       return;
