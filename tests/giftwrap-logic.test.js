@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const html = fs.readFileSync(path.join(__dirname, '../games/giftWrap/index.html'), 'utf8');
 const m = html.match(/<script id="logic">([\s\S]*?)<\/script>/);
 assert.ok(m, 'missing <script id="logic">');
-const L = new Function(m[1] + '\nreturn { GW, SHAPES, newBoard, newPiece, newHand, canPlace, anyPlacement, hasMove, applyPlace, createGame, play, totalBoxes, REWARDS, ITEM_ORDER, rollReward, rollBoxes, sumRewards, fireworkLevel, DIFFICULTY };')();
+const L = new Function(m[1] + '\nreturn { GW, SHAPES, newBoard, newPiece, newHand, canPlace, anyPlacement, hasMove, applyPlace, createGame, play, totalBoxes, REWARDS, ITEM_ORDER, rollReward, rollBoxes, sumRewards, fireworkLevel, DIFFICULTY, hand: null };')();
 const { GW, SHAPES, newBoard, newPiece, newHand, canPlace, hasMove, applyPlace, createGame, play, totalBoxes } = L;
 const shape = id => SHAPES.find(s => s.id === id);
 
@@ -76,7 +76,7 @@ for (let seed = 1; seed <= 200; seed++) {
       if (!st.hand[s]) continue;
       for (let r = 0; r < 5 && !done; r++) for (let c = 0; c < 5 && !done; c++) {
         const res = play(st, s, r, c, rnd);
-        if (res) { normal += res.normal; gold += res.gold; done = true; }
+        if (res) { normal += res.normal; gold += res.gold + (res.perfect ? GW.PERFECT_GOLD : 0); done = true; }
       }
     }
     assert.ok(done || st.over, 'hasMove 為真卻找不到位置');
@@ -138,5 +138,29 @@ for (let seed = 1; seed <= 200; seed++) {
     while (!st.over && g++ < 200) { outer: for (let s = 0; s < 3; s++) { if (!st.hand[s]) continue; for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if (play(st, s, r, c, rnd)) break outer; } }
     assert.ok(st.over); assert.ok(st.moves <= st.rounds * 3);
   }
+}
+// 完美消除：消除後棋盤全空 → 額外 3 個黃金箱；還有剩的不算
+{
+  const rnd = mulberry32(2);
+  const mkSt = () => { const st = createGame(rnd, 'normal'); st.hand = [{ shape: shape('s1'), kind: 'red' }, { shape: shape('s1'), kind: 'red' }, { shape: shape('s1'), kind: 'red' }]; return st; };
+  let st = mkSt();
+  for (let c = 0; c < 4; c++) st.board[0][c] = 'wht';
+  let res = play(st, 0, 0, 4, rnd);
+  assert.ok(res.perfect, '全清');
+  assert.strictEqual(st.normal, 5); assert.strictEqual(st.gold, 3); assert.strictEqual(st.perfects, 1);
+  assert.strictEqual(totalBoxes(st), 8);
+  st = mkSt();
+  for (let c = 0; c < 4; c++) st.board[0][c] = 'wht';
+  st.board[3][3] = 'grn';
+  res = play(st, 0, 0, 4, rnd);
+  assert.ok(!res.perfect, '還有剩的不算'); assert.strictEqual(st.gold, 0); assert.strictEqual(st.perfects, 0);
+  st = mkSt();
+  res = play(st, 0, 2, 2, rnd);
+  assert.ok(!res.perfect, '沒消除不算（單格放在空盤）');
+  // 黃金格全清：5 + 3
+  st = mkSt();
+  for (let c = 0; c < 4; c++) st.board[1][c] = 'gld';
+  res = play(st, 0, 1, 4, rnd);
+  assert.ok(res.perfect); assert.strictEqual(st.gold, 3 + 4 * 5);
 }
 console.log('giftwrap-logic: all passed');
