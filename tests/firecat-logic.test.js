@@ -6,8 +6,8 @@ const assert = require('node:assert');
 const html = fs.readFileSync(path.join(__dirname, '../games/fireCat/index.html'), 'utf8');
 const m = html.match(/<script id="logic">([\s\S]*?)<\/script>/);
 assert.ok(m, 'missing <script id="logic">');
-const L = new Function(m[1] + '\nreturn { FC, DIFFICULTY, createGame, step, neighbors };')();
-const { FC, DIFFICULTY, createGame, step, neighbors } = L;
+const L = new Function(m[1] + '\nreturn { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom };')();
+const { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom } = L;
 const NOIN = { spray: false, aim: null, refill: false };
 
 function mulberry32(a) {
@@ -106,5 +106,70 @@ assert.deepStrictEqual(neighbors(11), [8, 10]);
   const st = createGame(mulberry32(1), 'easy'); step(st, 10, NOIN, mulberry32(1));
   assert.ok(Math.abs(st.t - FC.MAX_DT) < 1e-9);
 }
+
+// sprayEnd：射程夾住
+{ const e = sprayEnd({ x: 64, y: 16 }); assert.ok(Math.abs(e.len - 80) < 1e-9 && Math.abs(e.y - 36) < 1e-9); }   // 距離 100 → 夾到 80
+{ const e = sprayEnd({ x: 64, y: 90 }); assert.ok(Math.abs(e.x - 64) < 1e-9 && Math.abs(e.y - 90) < 1e-9 && Math.abs(e.len - 26) < 1e-9); }   // 射程內不動
+// windowIndexAt：窗中心命中；窗之間的牆面與屋外為 -1
+assert.strictEqual(windowIndexAt(28, 24), 0);
+assert.strictEqual(windowIndexAt(82, 90), 11);
+assert.strictEqual(windowIndexAt(40, 24), -1);
+assert.strictEqual(windowIndexAt(5, 5), -1);
+// inHydrant
+assert.ok(inHydrant({ x: 100, y: 130 })); assert.ok(!inHydrant({ x: 60, y: 130 }));
+// 噴水：瞄準窗 4，噴 1 秒：f 減 0.8（同時還會成長 1/growEvery）、水量減 drain
+{
+  const st = createGame(mulberry32(7), 'normal'); st.ignited = st.cfg.quota; st.wins[4].f = 2.5;
+  const inp = { spray: true, aim: { x: 55, y: 46 }, refill: false };
+  for (let i = 0; i < 20; i++) step(st, 0.05, inp, mulberry32(1));
+  assert.ok(Math.abs(st.wins[4].f - (2.5 + 0.1 - 0.8)) < 1e-6);
+  assert.ok(Math.abs(st.water - 0.9) < 1e-6);
+}
+// 瞄準牆面：只耗水、不滅火
+{
+  const st = createGame(mulberry32(7), 'normal'); st.ignited = st.cfg.quota; st.wins[4].f = 2;
+  const inp = { spray: true, aim: { x: 40, y: 30 }, refill: false };
+  for (let i = 0; i < 20; i++) step(st, 0.05, inp, mulberry32(1));
+  assert.ok(st.wins[4].f > 2);
+  assert.ok(Math.abs(st.water - 0.9) < 1e-6);
+}
+// 水量 0：噴水沒有效果；水量不會變負
+{
+  const st = createGame(mulberry32(7), 'normal'); st.ignited = st.cfg.quota; st.wins[4].f = 2; st.water = 0;
+  const inp = { spray: true, aim: { x: 55, y: 46 }, refill: false };
+  for (let i = 0; i < 20; i++) step(st, 0.05, inp, mulberry32(1));
+  assert.ok(st.wins[4].f > 2); assert.strictEqual(st.water, 0);
+}
+// 水量快用完時不會變負
+{
+  const st = createGame(mulberry32(7), 'hard'); st.ignited = st.cfg.quota; st.water = 0.001;
+  step(st, 0.05, { spray: true, aim: { x: 55, y: 46 }, refill: false }, mulberry32(1));
+  assert.strictEqual(st.water, 0);
+}
+// 補水：fill 速度、上限 1；spray 與 refill 同時為 true 時 refill 被忽略
+{
+  const st = createGame(mulberry32(7), 'normal'); st.ignited = st.cfg.quota; st.water = 0.2;
+  for (let i = 0; i < 20; i++) step(st, 0.05, { spray: false, aim: null, refill: true }, mulberry32(1));
+  assert.ok(Math.abs(st.water - (0.2 + 1 / 3)) < 1e-6);
+  for (let i = 0; i < 200; i++) step(st, 0.05, { spray: false, aim: null, refill: true }, mulberry32(1));
+  assert.strictEqual(st.water, 1);
+  st.water = 0.5;
+  step(st, 0.05, { spray: true, aim: { x: 40, y: 30 }, refill: true }, mulberry32(1));
+  assert.ok(st.water < 0.5);
+}
+// isLow / isEmpty 邊界
+{
+  const st = createGame(mulberry32(1), 'easy');
+  st.water = 0.25; assert.ok(isLow(st)); st.water = 0.26; assert.ok(!isLow(st));
+  st.water = 0; assert.ok(isEmpty(st) && isLow(st)); st.water = 0.01; assert.ok(!isEmpty(st));
+}
+// makePointer / inputFrom
+assert.strictEqual(makePointer({ x: 100, y: 130 }).mode, 'refill');
+assert.strictEqual(makePointer({ x: 30, y: 60 }).mode, 'spray');
+assert.deepStrictEqual(inputFrom({ mode: 'spray', x: 40, y: 70 }), { spray: true, aim: { x: 40, y: 58 }, refill: false });
+assert.deepStrictEqual(inputFrom({ mode: 'refill', x: 100, y: 130 }), { spray: false, aim: null, refill: true });
+assert.deepStrictEqual(inputFrom(null), { spray: false, aim: null, refill: false });
+// 從非消防栓處按下、拖到消防栓上 → 仍是噴水（模式在按下時決定）
+{ const p = makePointer({ x: 30, y: 60 }); p.x = 100; p.y = 130; assert.strictEqual(inputFrom(p).spray, true); assert.strictEqual(inputFrom(p).refill, false); }
 
 console.log('firecat-logic: ok');

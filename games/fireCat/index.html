@@ -84,7 +84,40 @@ function step(st, dt, input, rnd) {
     var open = neighbors(src).filter(function (k) { return wins[k].f === 0 && wins[k].c === null; });
     if (open.length) { var k = pick(open, rnd); wins[k].f = 1; wins[k].s = 0; }
   });
+
+  // 噴水（耗水、命中的窗火勢下降）／補水（噴水優先，兩者不同時）
+  if (input.spray && input.aim && st.water > 0) {
+    var end = sprayEnd(input.aim), hit = windowIndexAt(end.x, end.y);
+    st.water = Math.max(0, st.water - cfg.drain * dt);
+    if (hit >= 0) wins[hit].f = Math.max(0, wins[hit].f - FC.SPRAY_RATE * dt);
+  } else if (input.refill && !input.spray) {
+    st.water = Math.min(1, st.water + cfg.fill * dt);
+  }
   return evs;
+}
+
+// 水柱終點：從噴嘴射向 aim，長度夾在射程內
+function sprayEnd(aim) {
+  var dx = aim.x - FC.NOZZLE.x, dy = aim.y - FC.NOZZLE.y, d = Math.sqrt(dx * dx + dy * dy);
+  if (d <= FC.RANGE) return { x: aim.x, y: aim.y, len: d };
+  return { x: FC.NOZZLE.x + dx / d * FC.RANGE, y: FC.NOZZLE.y + dy / d * FC.RANGE, len: FC.RANGE };
+}
+// 命中哪一扇窗（窗框外各留一點容許誤差）；沒命中回 -1
+function windowIndexAt(x, y) {
+  for (var r = 0; r < FC.ROWS; r++) for (var c = 0; c < FC.COLS; c++) {
+    if (x >= FC.COLX[c] - 2 && x <= FC.COLX[c] + 20 && y >= FC.ROWY[r] - 3 && y <= FC.ROWY[r] + 17) return r * FC.COLS + c;
+  }
+  return -1;
+}
+function inHydrant(p) { return p.x >= FC.HYDRANT.x - 6 && p.y >= FC.HYDRANT.y - 12 && p.y <= FC.HYDRANT.y + 24; }
+function isLow(st) { return st.water <= FC.LOW_WATER; }
+function isEmpty(st) { return st.water <= 0; }
+// 手指：按下當下決定模式（消防栓上＝補水，其他＝噴水），之後拖到哪裡都不改
+function makePointer(p) { return { mode: inHydrant(p) ? 'refill' : 'spray', x: p.x, y: p.y }; }
+function inputFrom(ptr) {
+  if (!ptr) return { spray: false, aim: null, refill: false };
+  if (ptr.mode === 'refill') return { spray: false, aim: null, refill: true };
+  return { spray: true, aim: { x: ptr.x, y: ptr.y - FC.AIM_OFFSET }, refill: false };
 }
 </script>
 </body>
