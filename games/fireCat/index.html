@@ -79,10 +79,10 @@
 // 規則：3 欄 × 4 層共 12 扇窗；起火有配額，火自己會長大、會蔓延；噴水減火勢、耗水；
 // 市民所在窗口的火撲滅就獲救；配額用完、全部火滅、市民都獲救 → 通關，沒有失敗狀態。
 var FC = {
-  COLS: 3, ROWS: 4, MAX_FIRE: 3, SPRAY_RATE: 0.8, REACH: 60, GRAB_R: 8, NOZ_X: [6, 104], NOZ_Y: [80, 148], LOW_WATER: 0.25,
+  COLS: 3, ROWS: 4, MAX_FIRE: 3, SPRAY_RATE: 0.8, REACH: 30, GRAB_R: 9, GRAB_DY: 8, NOZ_X: [6, 104], NOZ_Y: [44, 132], LOW_WATER: 0.25,
   MAX_DT: 0.05, FIRST_IGNITE: 1, RETRY: 1, TRUCK_X: 2,
   COLX: [19, 46, 73], ROWY: [16, 38, 60, 82],
-  NOZZLE: { x: 64, y: 116 }, HYDRANT: { x: 96, y: 127 }
+  NOZZLE: { x: 64, y: 112 }, HYDRANT: { x: 96, y: 127 }
 };
 // 難度（暫定值，試玩後調整）：drain / fill 為每秒水量比例；star3 / star2 為通關秒數門檻
 var DIFFICULTY = {
@@ -236,7 +236,8 @@ function isEmpty(st) { return st.water <= 0; }
 // 手指：按下當下決定模式（消防栓＝補水；按在水槍頭上＝抓住水槍噴水；其他地方＝不理），之後拖到哪裡都不改
 function makePointer(p, noz) {
   if (inHydrant(p)) return { mode: 'refill', x: p.x, y: p.y };
-  if (Math.sqrt((p.x - noz.x) * (p.x - noz.x) + (p.y - noz.y) * (p.y - noz.y)) <= FC.GRAB_R) return { mode: 'spray', x: p.x, y: p.y, dx: noz.x - p.x, dy: noz.y - p.y };
+  var gy = noz.y + FC.GRAB_DY;
+  if (Math.sqrt((p.x - noz.x) * (p.x - noz.x) + (p.y - gy) * (p.y - gy)) <= FC.GRAB_R) return { mode: 'spray', x: p.x, y: p.y, dx: noz.x - p.x, dy: noz.y - p.y };
   return null;
 }
 function clampTo(v, r) { return Math.max(r[0], Math.min(r[1], v)); }

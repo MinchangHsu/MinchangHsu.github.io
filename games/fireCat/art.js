@@ -303,10 +303,26 @@ var FA = (function () {
     return g;
   }
 
+  // 水槍（槍口朝上，三款備用）：{ g: 含外框圖案, ax, ay: 水線接口（水槍底部）在圖內的座標 }
+  function nozzle(kind) {
+    if (kind === 'a') return { ax: 4, ay: 15, g: G.outlined(R([
+      '.....BBBB.....', '.....BBBB.....', '.....MMMM.....', '.....MMMM.....', '....MMMMMM....',
+      '.RRRRRRRRRRRR.', '.RRWWRRRRRRRR.', '.RRWRRRRRRRRR.', '.RRRRRRRRRRRR.', '.RRRRRRRRRRRR.',
+      '..YYY.........', '..YYY.........', '..YYY.........', '..MMM.........'])) };
+    if (kind === 'c') return { ax: 9, ay: 15, g: G.outlined(R([
+      '......MMMM......', '......MMMM......', '......MMMM......', '..BBBBBBBBBBBB..',
+      '.BCCCCCCCCCCCCB.', '.BCCCWWCCCCCCCB.', '.BCCCWCCCCCCCCB.', '.BCCCCCCCCCCCCB.', '.BCCCCCCCCCCCCB.',
+      '..BBBBBBYYBBBB..', '........YY......', '........YY......', '.......RRRR.....', '.......MMMM.....'])) };
+    return { ax: 7, ay: 16, g: G.outlined(R([
+      '...BBBBBB...', '...BBBBBB...', '...YYYYYY...', '...YWWYYY...', '....YYYY....', '....YYYY....',
+      '...RRRRRR...', '..RRRRRRRR..', '..RRWRRRRR..', '..RRRRRRRR..', '...RRRRRR...',
+      '....YYYY....', '....YYYY....', '...MMMMMM...', '...MMMMMM...'])) };
+  }
+
   return {
     TW: TW, TH: TH,
     catFF: catFF, catBack: catBack, catCheer: catCheer, cushion: cushion, starEmpty: starEmpty, dog: dog, catCit: catCit, bubble: bubble, flame: flame, puff: puff,
     hydrant: hydrant, arrow: arrow, warn: warn, halo: halo, reticle: reticle, truck: truck,
-    catBackGray: catBackGray, catFrontJump: catFrontJump, catReceptionist: catReceptionist, catRoof: catRoof, catRoofCheer: catRoofCheer
+    nozzle: nozzle, catBackGray: catBackGray, catFrontJump: catFrontJump, catReceptionist: catReceptionist, catRoof: catRoof, catRoofCheer: catRoofCheer
   };
 })();

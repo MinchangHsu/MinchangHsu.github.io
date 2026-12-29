@@ -169,22 +169,29 @@ assert.ok(inHydrant({ x: 100, y: 130 })); assert.ok(!inHydrant({ x: 60, y: 130 }
 // makePointer / nozzleFrom / inputFrom
 const NZ = FC.NOZZLE;
 assert.strictEqual(makePointer({ x: 100, y: 130 }, NZ).mode, 'refill');          // 消防栓優先
-assert.strictEqual(makePointer({ x: NZ.x, y: NZ.y }, NZ).mode, 'spray');
-assert.strictEqual(makePointer({ x: NZ.x + FC.GRAB_R, y: NZ.y }, NZ).mode, 'spray');   // 恰在半徑上
-assert.strictEqual(makePointer({ x: NZ.x + FC.GRAB_R + 0.5, y: NZ.y }, NZ), null);
+const GY = NZ.y + FC.GRAB_DY;                                                      // 抓取圓心＝水槍圖案中心
+assert.strictEqual(FC.REACH, 30);
+assert.strictEqual(makePointer({ x: NZ.x, y: GY }, NZ).mode, 'spray');
+assert.strictEqual(makePointer({ x: NZ.x, y: GY + FC.GRAB_R }, NZ).mode, 'spray');   // 恰在半徑上
+assert.strictEqual(makePointer({ x: NZ.x, y: GY + FC.GRAB_R + 0.5 }, NZ), null);
+assert.strictEqual(makePointer({ x: NZ.x, y: NZ.y - 5 }, NZ), null);                // 槍口上方空白不抓
 assert.strictEqual(makePointer({ x: 30, y: 60 }, NZ), null);                       // 按在別處不抓
-assert.strictEqual(makePointer({ x: 58, y: 123 }, NZ), null);                       // 按在貓頭上不抓（貓身從 y 121 起）
-{ const p = makePointer({ x: 60, y: 120 }, { x: 64, y: 116 }); assert.strictEqual(p.dx, 4); assert.strictEqual(p.dy, -4);
-  p.x = 30; p.y = 100; assert.deepStrictEqual(nozzleFrom(p), { x: 34, y: 96 });
+assert.strictEqual(makePointer({ x: 58, y: 135 }, NZ), null);                       // 貓身下方不抓
+// 四排窗在新範圍內都打得到：槍口 y 取上下限時落點涵蓋最上與最下排窗
+{ const top = { mode: 'spray', x: 82, y: FC.NOZ_Y[0], dx: 0, dy: 0 }, bot = { mode: 'spray', x: 82, y: FC.NOZ_Y[1], dx: 0, dy: 0 };
+  assert.strictEqual(inputFrom(top).aim.y, 14); assert.strictEqual(inputFrom(bot).aim.y, 102);
+  assert.ok(windowIndexAt(82, 24) >= 0 && windowIndexAt(82, 90) >= 0); assert.ok(FC.NOZ_Y[0] - FC.REACH <= 24 && FC.NOZ_Y[1] - FC.REACH >= 90); }
+{ const p = makePointer({ x: 60, y: 120 }, { x: 64, y: 112 }); assert.strictEqual(p.dx, 4); assert.strictEqual(p.dy, -8);
+  p.x = 30; p.y = 100; assert.deepStrictEqual(nozzleFrom(p), { x: 34, y: 92 });
   p.x = -50; p.y = 0; assert.deepStrictEqual(nozzleFrom(p), { x: FC.NOZ_X[0], y: FC.NOZ_Y[0] });
   p.x = 500; p.y = 500; assert.deepStrictEqual(nozzleFrom(p), { x: FC.NOZ_X[1], y: FC.NOZ_Y[1] });
-  p.x = 60; p.y = 120; assert.deepStrictEqual(inputFrom(p), { spray: true, aim: { x: 64, y: 116 - FC.REACH }, refill: false }); }
+  p.x = 60; p.y = 120; assert.deepStrictEqual(inputFrom(p), { spray: true, aim: { x: 64, y: 112 - FC.REACH }, refill: false }); }
 assert.deepStrictEqual(inputFrom({ mode: 'refill', x: 100, y: 130 }), { spray: false, aim: null, refill: true });
 assert.deepStrictEqual(inputFrom(null), { spray: false, aim: null, refill: false });
 // 抓住後拖到消防栓上 → 仍是噴水（模式在按下時決定）
-{ const p = makePointer({ x: NZ.x, y: NZ.y }, NZ); p.x = 100; p.y = 130; assert.strictEqual(inputFrom(p).spray, true); assert.strictEqual(inputFrom(p).refill, false); }
+{ const p = makePointer({ x: NZ.x, y: GY }, NZ); p.x = 100; p.y = 130; assert.strictEqual(inputFrom(p).spray, true); assert.strictEqual(inputFrom(p).refill, false); }
 // 真實手指座標是小數：槍頭與落點必須是整數（畫格子只認整數）
-{ const p = makePointer({ x: 64.3, y: 116.7 }, NZ); p.x += 10.3; p.y -= 5.6; const n = nozzleFrom(p), a = inputFrom(p).aim;
+{ const p = makePointer({ x: 64.3, y: 120.7 }, NZ); p.x += 10.3; p.y -= 5.6; const n = nozzleFrom(p), a = inputFrom(p).aim;
   assert.ok(Number.isInteger(n.x) && Number.isInteger(n.y), '槍頭座標要整數'); assert.ok(Number.isInteger(a.x) && Number.isInteger(a.y), '落點座標要整數'); }
 // nozzleStep：飛回待命位置，不過衝
 {

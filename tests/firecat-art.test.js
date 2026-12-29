@@ -46,4 +46,18 @@ assert.deepStrictEqual([FA.catRoofCheer().w, FA.catRoofCheer().h], [12, 10]);
   assert.ok(up(FA.catRoofCheer()) > up(FA.catRoof()), '歡呼貓的手要舉得比待救貓高');
 }
 
+// 水槍圖案（A/B/C）：色票內、接口在圖內且非透明、B 為 14×17
+{
+  const seen = [];
+  for (const k of ['a', 'b', 'c']) {
+    const n = FA.nozzle(k);
+    n.g.p.forEach(row => row.forEach(c => assert.ok(letters.includes(c), 'nozzle ' + k + ' 用了色票外的字母 ' + c)));
+    assert.ok(n.ax >= 0 && n.ax < n.g.w && n.ay >= 0 && n.ay < n.g.h, k + ' 接口在圖內');
+    assert.notStrictEqual(n.g.p[n.ay][n.ax], '.', k + ' 接口格不可透明');
+    seen.push(JSON.stringify(n.g.p));
+  }
+  assert.deepStrictEqual([FA.nozzle('b').g.w, FA.nozzle('b').g.h], [14, 17]);
+  assert.strictEqual(new Set(seen).size, 3, '三款互不相同');
+}
+
 console.log('firecat-art: ok');

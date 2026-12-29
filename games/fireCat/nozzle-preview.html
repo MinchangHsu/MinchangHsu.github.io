@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>水槍美術預覽（暫存）</title>
+<style>
+  :root { --s: 4px; }
+  body { margin: 0; padding: 10px; background: #141b3a; color: #f7fbfc; display: flex; flex-direction: column; align-items: center; gap: 8px; font-family: "PingFang TC", system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 16px; } .hint { font-size: 12px; color: #a3b1bd; text-align: center; max-width: 520px; line-height: 1.5; }
+  #cv { width: calc(110 * var(--s)); height: calc(160 * var(--s)); image-rendering: pixelated; border: 4px solid #1d2b3a; }
+  .bar { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .bar button { border: 3px solid #1d2b3a; background: #3f9b4f; color: #f7fbfc; font: bold 13px inherit; font-family: inherit; padding: 6px 12px; cursor: pointer; box-shadow: inset 0 -3px 0 #256b3a; }
+  .bar button.on { background: #f0d37a; color: #1d2b3a; box-shadow: inset 0 -3px 0 #ec9a4e; }
+  .sheet { --s: 8px; display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .sheet figure { margin: 0; padding: 8px; background: #cdeff2; border: 3px solid #1d2b3a; color: #1d2b3a; text-align: center; font-size: 12px; font-weight: bold; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .px { display: block; image-rendering: pixelated; width: calc(var(--w) * var(--s)); height: calc(var(--h) * var(--s)); }
+</style></head><body>
+<h1>貓咪消防員 — 水槍美術預覽</h1>
+<canvas id="cv" width="110" height="160"></canvas>
+<div id="clock" class="hint"></div>
+<div class="bar" id="vars"></div>
+<div class="bar" id="modes"></div>
+<div class="hint">水柱長度：現在 60 格 → 改為 30 格。「對照」會同時畫出舊水柱（淡色細線）與新水柱。水槍比之前大約一倍；水線一律接在水槍底部的接口上（待命、抓住都連著）。</div>
+<div class="sheet" id="sheet"></div>
+<script src="../shared/pixel.js"></script><script src="art.js"></script>
+<script>
+(function () {
+  var G = PX.G, R = G.rows, cv = document.getElementById('cv'), W = 110, H = 160;
+  PX.pickScale(2, 118, 255); window.addEventListener('resize', function () { PX.pickScale(2, 118, 255); });
+  // ax, ay：水線接口在（含外框）精靈上的位置
+  var GUNS = {
+    a: { name: 'A 手槍型水槍', ax: 4, ay: 15, g: G.outlined(R([
+      '.....BBBB.....', '.....BBBB.....', '.....MMMM.....', '.....MMMM.....', '....MMMMMM....',
+      '.RRRRRRRRRRRR.', '.RRWWRRRRRRRR.', '.RRWRRRRRRRRR.', '.RRRRRRRRRRRR.', '.RRRRRRRRRRRR.',
+      '..YYY.........', '..YYY.........', '..YYY.........', '..MMM.........'])) },
+    b: { name: 'B 消防噴嘴型', ax: 7, ay: 16, g: G.outlined(R([
+      '...BBBBBB...', '...BBBBBB...', '...YYYYYY...', '...YWWYYY...', '....YYYY....', '....YYYY....',
+      '...RRRRRR...', '..RRRRRRRR..', '..RRWRRRRR..', '..RRRRRRRR..', '...RRRRRR...',
+      '....YYYY....', '....YYYY....', '...MMMMMM...', '...MMMMMM...'])) },
+    c: { name: 'C 水箱水槍', ax: 9, ay: 15, g: G.outlined(R([
+      '......MMMM......', '......MMMM......', '......MMMM......', '..BBBBBBBBBBBB..',
+      '.BCCCCCCCCCCCCB.', '.BCCCWWCCCCCCCB.', '.BCCCWCCCCCCCCB.', '.BCCCCCCCCCCCCB.', '.BCCCCCCCCCCCCB.',
+      '..BBBBBBYYBBBB..', '........YY......', '........YY......', '.......RRRR.....', '.......MMMM.....'])) }
+  };
+  var cur = 'a', mode = 'idle', t0 = performance.now();
+  var COLX = [19, 46, 73], ROWY = [16, 38, 60, 82], CAT = { x: 51, y: 121 }, REST = { x: 64, y: 116 };
+  var bg = (function () {
+    var g = G.make(W, H), i;
+    G.rect(g, 0, 0, W, 112, 'A'); G.blit(g, G.cloud(20), 20, 0); G.blit(g, G.cloud(20), 70, 1);
+    G.rect(g, 13, 8, 84, 104, 'K'); G.rect(g, 14, 9, 82, 102, 'M'); G.rect(g, 14, 9, 82, 6, 'E');
+    ROWY.forEach(function (y) { COLX.forEach(function (x) { G.rect(g, x, y, 18, 16, 'K'); G.rect(g, x + 1, y + 1, 16, 14, 'C'); G.rect(g, x - 1, y + 16, 20, 2, 'W'); }); });
+    G.rect(g, 0, 112, W, 5, 'S'); G.rect(g, 0, 117, W, 1, 'K'); G.rect(g, 0, 118, W, 42, 'M');
+    return g;
+  })();
+  function copy(g) { var o = G.make(g.w, g.h); for (var y = 0; y < g.h; y++) o.p[y] = g.p[y].slice(); return o; }
+  function jet(g, sx, sy, len, T, thin) {
+    for (var i = 0; i <= len; i++) { if (thin && i % 3) continue; G.rect(g, sx - 1, sy - i, thin ? 1 : 2, thin ? 1 : 2, thin ? 'M' : (((i + Math.floor(T * 30)) % 6 < 3) ? 'A' : 'C')); }
+  }
+  function frame(now) {
+    var T = (now - t0) / 1000, g = copy(bg), gun = GUNS[cur], sp = gun.g, held = mode !== 'idle';
+    var nx = REST.x, ny = REST.y - 4;                                    // (nx, ny) = 槍口位置（水柱起點）
+    if (held) { nx = 40 + Math.round(Math.sin(T * 1.2) * 12); ny = 100 + Math.round(Math.sin(T * 0.8) * 8); }
+    var bob = held ? 0 : (Math.floor(T * 3) % 2), gx = nx - Math.floor(sp.w / 2), gy = ny - bob;
+    G.blit(g, FA.catBack(), CAT.x, CAT.y);
+    // 水線：貓手 → 水槍接口（待命、抓住都連著）
+    var a = [CAT.x + 2, CAT.y + 9], b = [gx + gun.ax, gy + gun.ay];
+    for (var i = 0; i <= 24; i++) { var u = i / 24; G.rect(g, Math.round(a[0] + (b[0] - a[0]) * u), Math.round(a[1] + (b[1] - a[1]) * u + Math.sin(Math.PI * u) * 4), 2, 2, 'Y'); }
+    G.blit(g, sp, gx, gy);
+    if (held) {
+      if (mode === 'compare') jet(g, nx, gy, 60, T, true);
+      jet(g, nx, gy, 30, T, false);
+      for (var k = 0; k < 6; k++) { var an = k * 1.05 + T * 8; G.set(g, Math.round(nx + Math.cos(an) * 3), Math.round(gy - 30 + Math.sin(an) * 3), 'W'); }
+    }
+    G.paint(cv, g); requestAnimationFrame(frame);
+  }
+  function bar(id, items, get, set) {
+    var el = document.getElementById(id); el.innerHTML = '';
+    items.forEach(function (it) { var b = document.createElement('button'); b.textContent = it[1]; b.className = get() === it[0] ? 'on' : ''; b.onclick = function () { set(it[0]); bar(id, items, get, set); }; el.appendChild(b); });
+  }
+  bar('vars', Object.keys(GUNS).map(function (k) { return [k, GUNS[k].name]; }), function () { return cur; }, function (v) { cur = v; });
+  bar('modes', [['idle', '待命（在貓手上）'], ['held', '抓住（新水柱 30 格）'], ['compare', '對照（舊 60 格 vs 新 30 格）']], function () { return mode; }, function (v) { mode = v; });
+  requestAnimationFrame(function () {
+    var sh = document.getElementById('sheet');
+    Object.keys(GUNS).forEach(function (k) { var f = document.createElement('figure'); f.appendChild(G.toCanvas(GUNS[k].g)); f.appendChild(document.createTextNode(GUNS[k].name)); sh.appendChild(f); });
+    requestAnimationFrame(frame);
+  });
+})();
+</script></body></html>
