@@ -10,7 +10,7 @@
 // 規則：3 欄 × 4 層共 12 扇窗；起火有配額，火自己會長大、會蔓延；噴水減火勢、耗水；
 // 市民所在窗口的火撲滅就獲救；配額用完、全部火滅、市民都獲救 → 通關，沒有失敗狀態。
 var FC = {
-  COLS: 3, ROWS: 4, MAX_FIRE: 3, SPRAY_RATE: 0.8, RANGE: 80, AIM_OFFSET: 12, LOW_WATER: 0.25,
+  COLS: 3, ROWS: 4, MAX_FIRE: 3, SPRAY_RATE: 0.8, RANGE: 105, AIM_OFFSET: 12, LOW_WATER: 0.25,
   MAX_DT: 0.05, FIRST_IGNITE: 1, RETRY: 1,
   COLX: [19, 46, 73], ROWY: [16, 38, 60, 82],
   NOZZLE: { x: 64, y: 116 }, HYDRANT: { x: 96, y: 127 }
@@ -93,7 +93,27 @@ function step(st, dt, input, rnd) {
   } else if (input.refill && !input.spray) {
     st.water = Math.min(1, st.water + cfg.fill * dt);
   }
+
+  // 救援：市民所在窗口的火撲滅 → 獲救
+  for (i = 0; i < wins.length; i++) {
+    w = wins[i];
+    if (w.c !== null && w.f <= 0) {
+      evs.push({ type: 'rescue', idx: i, kind: w.c });
+      st.rescued[w.c]++; w.c = null;
+    }
+  }
+  // 勝利：配額用完、全部火滅、市民都獲救
+  if (st.ignited >= cfg.quota && wins.every(function (x) { return x.f <= 0 && x.c === null; })) {
+    st.over = true; st.time = st.t; st.stars = starsFor(st.diff, st.t);
+    evs.push({ type: 'win', stars: st.stars });
+  }
   return evs;
+}
+
+// 通關時間 → 星星（門檻含等號）
+function starsFor(difficulty, seconds) {
+  var cfg = DIFFICULTY[difficulty];
+  return seconds <= cfg.star3 ? 3 : (seconds <= cfg.star2 ? 2 : 1);
 }
 
 // 水柱終點：從噴嘴射向 aim，長度夾在射程內

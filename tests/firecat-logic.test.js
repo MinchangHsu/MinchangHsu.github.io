@@ -6,8 +6,8 @@ const assert = require('node:assert');
 const html = fs.readFileSync(path.join(__dirname, '../games/fireCat/index.html'), 'utf8');
 const m = html.match(/<script id="logic">([\s\S]*?)<\/script>/);
 assert.ok(m, 'missing <script id="logic">');
-const L = new Function(m[1] + '\nreturn { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom };')();
-const { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom } = L;
+const L = new Function(m[1] + '\nreturn { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor };')();
+const { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor } = L;
 const NOIN = { spray: false, aim: null, refill: false };
 
 function mulberry32(a) {
@@ -108,7 +108,8 @@ assert.deepStrictEqual(neighbors(11), [8, 10]);
 }
 
 // sprayEnd：射程夾住
-{ const e = sprayEnd({ x: 64, y: 16 }); assert.ok(Math.abs(e.len - 80) < 1e-9 && Math.abs(e.y - 36) < 1e-9); }   // 距離 100 → 夾到 80
+{ const e = sprayEnd({ x: 64, y: -40 }); assert.ok(Math.abs(e.len - FC.RANGE) < 1e-9 && Math.abs(e.y - (116 - FC.RANGE)) < 1e-9); }   // 距離 156 → 夾到射程
+assert.ok(FC.RANGE >= 100, '射程必須構得到最上層（約 99 格）');
 { const e = sprayEnd({ x: 64, y: 90 }); assert.ok(Math.abs(e.x - 64) < 1e-9 && Math.abs(e.y - 90) < 1e-9 && Math.abs(e.len - 26) < 1e-9); }   // 射程內不動
 // windowIndexAt：窗中心命中；窗之間的牆面與屋外為 -1
 assert.strictEqual(windowIndexAt(28, 24), 0);
@@ -142,13 +143,13 @@ assert.ok(inHydrant({ x: 100, y: 130 })); assert.ok(!inHydrant({ x: 60, y: 130 }
 }
 // 水量快用完時不會變負
 {
-  const st = createGame(mulberry32(7), 'hard'); st.ignited = st.cfg.quota; st.water = 0.001;
+  const st = createGame(mulberry32(7), 'hard'); st.nextIgnite = 999; st.water = 0.001;
   step(st, 0.05, { spray: true, aim: { x: 55, y: 46 }, refill: false }, mulberry32(1));
   assert.strictEqual(st.water, 0);
 }
 // 補水：fill 速度、上限 1；spray 與 refill 同時為 true 時 refill 被忽略
 {
-  const st = createGame(mulberry32(7), 'normal'); st.ignited = st.cfg.quota; st.water = 0.2;
+  const st = createGame(mulberry32(7), 'normal'); st.nextIgnite = 999; st.water = 0.2;
   for (let i = 0; i < 20; i++) step(st, 0.05, { spray: false, aim: null, refill: true }, mulberry32(1));
   assert.ok(Math.abs(st.water - (0.2 + 1 / 3)) < 1e-6);
   for (let i = 0; i < 200; i++) step(st, 0.05, { spray: false, aim: null, refill: true }, mulberry32(1));
@@ -171,5 +172,65 @@ assert.deepStrictEqual(inputFrom({ mode: 'refill', x: 100, y: 130 }), { spray: f
 assert.deepStrictEqual(inputFrom(null), { spray: false, aim: null, refill: false });
 // 從非消防栓處按下、拖到消防栓上 → 仍是噴水（模式在按下時決定）
 { const p = makePointer({ x: 30, y: 60 }); p.x = 100; p.y = 130; assert.strictEqual(inputFrom(p).spray, true); assert.strictEqual(inputFrom(p).refill, false); }
+
+// starsFor 邊界（含等號）
+assert.strictEqual(starsFor('easy', 90), 3);    assert.strictEqual(starsFor('easy', 90.01), 2);
+assert.strictEqual(starsFor('easy', 150), 2);   assert.strictEqual(starsFor('easy', 150.01), 1);
+assert.strictEqual(starsFor('hard', 110), 3);   assert.strictEqual(starsFor('hard', 190.01), 1);
+
+const win = (st, idx) => ({ cx: FC.COLX[idx % 3] + 9, cy: FC.ROWY[Math.floor(idx / 3)] + 8 });
+// 救援：市民窗火勢降到 0 → 一次 rescue 事件，c 清空，計數 +1；其他火還在，不會勝利
+{
+  const st = createGame(mulberry32(1), 'easy'); st.ignited = 1;
+  st.wins[4].f = 0.02; st.wins[4].c = 'dog'; st.wins[0].f = 2;
+  const w = win(st, 4), evs = step(st, 0.1, { spray: true, aim: { x: w.cx, y: w.cy }, refill: false }, mulberry32(1));
+  assert.deepStrictEqual(evs.filter(e => e.type === 'rescue'), [{ type: 'rescue', idx: 4, kind: 'dog' }]);
+  assert.strictEqual(st.wins[4].c, null);
+  assert.strictEqual(st.rescued.dog, 1); assert.strictEqual(st.rescued.cat, 0);
+  assert.strictEqual(st.over, false);
+}
+// 市民等待：不噴水跑 200 秒，帶市民的窗仍有 c（不消失）、沒有 rescue、沒有 win
+{
+  const st = createGame(mulberry32(1), 'easy'); st.wins[2].f = 1; st.wins[2].c = 'cat'; st.ignited = 1;
+  let evs = [];
+  for (let i = 0; i < 4000; i++) evs.push(...step(st, 0.05, NOIN, mulberry32(i)));
+  assert.strictEqual(st.wins[2].c, 'cat');
+  assert.strictEqual(evs.filter(e => e.type === 'rescue' || e.type === 'win').length, 0);
+  assert.strictEqual(st.over, false);
+}
+// 不會提早勝利：配額沒用完／還有窗在燒／還有市民
+{
+  const a = createGame(mulberry32(1), 'easy');   // 配額沒用完
+  assert.strictEqual(step(a, 0.05, NOIN, mulberry32(1)).filter(e => e.type === 'win').length, 0);
+  const b = createGame(mulberry32(1), 'easy'); b.ignited = b.cfg.quota; b.nextIgnite = 999; b.wins[5].f = 0.5;
+  assert.strictEqual(step(b, 0.05, NOIN, mulberry32(1)).filter(e => e.type === 'win').length, 0);
+  const c = createGame(mulberry32(1), 'easy'); c.ignited = c.cfg.quota; c.nextIgnite = 999; c.wins[5].c = 'cat'; c.wins[5].f = 1;
+  assert.strictEqual(step(c, 0.05, NOIN, mulberry32(1)).filter(e => e.type === 'win').length, 0);
+  assert.strictEqual(c.over, false);
+}
+// 勝利：發一次 win 事件，over true，stars 由 t 決定；之後 step 回傳 []
+{
+  const st = createGame(mulberry32(1), 'easy'); st.ignited = st.cfg.quota; st.nextIgnite = 999; st.t = 100;
+  const evs = step(st, 0.05, NOIN, mulberry32(1));
+  assert.deepStrictEqual(evs.filter(e => e.type === 'win'), [{ type: 'win', stars: 2 }]);
+  assert.strictEqual(st.over, true); assert.strictEqual(st.stars, 2); assert.ok(Math.abs(st.time - 100.05) < 1e-9);
+  assert.deepStrictEqual(step(st, 0.05, NOIN, mulberry32(1)), []);
+}
+// 整局模擬：聰明玩家（對最燒的窗噴水，水量低就補水）三個難度都能通關，救出全部市民
+for (const d of ['easy', 'normal', 'hard']) {
+  const st = createGame(mulberry32(11), d), r = mulberry32(12); let guard = 0;
+  while (!st.over && guard++ < 12000) {          // 最多 600 秒
+    let inp = NOIN;
+    if (st.water < 0.4 || (st.water < 1 && !st.wins.some(w => w.f > 0))) inp = { spray: false, aim: null, refill: true };
+    else {
+      let best = -1; st.wins.forEach((w, i) => { if (w.f > 0 && (best < 0 || w.f > st.wins[best].f)) best = i; });
+      if (best >= 0) { const w = win(st, best); inp = { spray: true, aim: { x: w.cx, y: w.cy }, refill: false }; }
+    }
+    step(st, 0.05, inp, r);
+  }
+  assert.ok(st.over, d + ' 應能通關');
+  assert.strictEqual(st.rescued.cat + st.rescued.dog, DIFFICULTY[d].citizens);
+  assert.ok(st.stars >= 1 && st.stars <= 3);
+}
 
 console.log('firecat-logic: ok');
