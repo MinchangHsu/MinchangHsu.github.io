@@ -44,6 +44,11 @@
   #result .rbtns { display: flex; gap: calc(2 * var(--s)); margin-top: calc(3 * var(--s)); }
   #result button { flex: 1; height: calc(11 * var(--s)); border: var(--s) solid #1d2b3a; background: #3f9b4f; color: #f7fbfc; font-weight: bold; font-family: inherit;
                    font-size: calc(4.4 * var(--s)); padding: 0; cursor: pointer; border-radius: 0; box-shadow: inset 0 calc(-2 * var(--s)) 0 #256b3a; }
+  .tx { position: absolute; color: #f7fbfc; font-weight: bold; text-align: center; white-space: nowrap; pointer-events: none;
+        text-shadow: 0 var(--s) 0 #1d2b3a, var(--s) 0 0 #1d2b3a, calc(-1 * var(--s)) 0 0 #1d2b3a, 0 calc(-1 * var(--s)) 0 #1d2b3a; }
+  #skip { position: absolute; right: calc(2 * var(--s)); bottom: calc(2 * var(--s)); height: max(44px, calc(9 * var(--s))); min-width: 44px; padding: 0 calc(2.5 * var(--s));
+          border: var(--s) solid #1d2b3a; background: #3b8fb0; color: #f7fbfc; font-weight: bold; font-size: max(13px, calc(3.6 * var(--s))); font-family: inherit;
+          pointer-events: auto; cursor: pointer; border-radius: 0; box-shadow: inset 0 calc(-2 * var(--s)) 0 #2a6a86; }
   #result button.alt { background: #f0d37a; color: #1d2b3a; box-shadow: inset 0 calc(-2 * var(--s)) 0 #ec9a4e; }
 </style>
 </head>
@@ -56,6 +61,11 @@
     <div id="diff" class="hidden"><button data-d="easy">簡單</button><button data-d="normal">中等</button><button data-d="hard">高級</button></div>
     <button id="btn" class="hidden">遊玩</button>
     <div id="result" class="hidden"></div>
+    <div id="txBubble" class="tx hidden" style="left:calc(57*var(--s));top:calc(10.3*var(--s));width:calc(44*var(--s));font-size:calc(4.4*var(--s));line-height:calc(4.4*var(--s));color:#1d2b3a;text-shadow:none"></div>
+    <div id="txAlarm" class="tx hidden" style="left:calc(8*var(--s));top:calc(60*var(--s));width:calc(43*var(--s));font-size:calc(9*var(--s));line-height:calc(9*var(--s))">警報！</div>
+    <div id="txGo" class="tx hidden" style="left:calc(59*var(--s));top:calc(60*var(--s));width:calc(43*var(--s));font-size:calc(9*var(--s));line-height:calc(9*var(--s))">出動！</div>
+    <div id="txGO" class="tx hidden" style="left:0;top:calc(56*var(--s));width:100%;font-size:calc(20*var(--s));line-height:calc(20*var(--s));color:#f0d37a">GO！</div>
+    <button id="skip" class="hidden">略過 ▶▶</button>
   </div>
 </div>
 
@@ -245,9 +255,10 @@ function inputFrom(ptr) {
   var cv = document.getElementById('cv');
   var titleEl = document.getElementById('title'), subEl = document.getElementById('sub');
   var diffEl = document.getElementById('diff'), btn = document.getElementById('btn'), resultEl = document.getElementById('result');
+  var skipEl = document.getElementById('skip'), txBubble = document.getElementById('txBubble'), txAlarm = document.getElementById('txAlarm'), txGo = document.getElementById('txGo'), txGO = document.getElementById('txGO');
 
   // ---- 版面常數（邏輯像素）----
-  var TRUCK = { x: 2, y: 121 }, CAT = { x: 51, y: 121 }, PUMP = { x: 48, y: 140 };
+  var TRUCK = { x: FC.TRUCK_X, y: 121 }, CAT = { x: 51, y: 121 }, GRAY = { x: 80, y: 121 }, PUMP = { x: 48, y: 140 };
   var HYD = FC.HYDRANT, BX = 13, BY = 8, BW = 84, BH = 104;
 
   // ---- 狀態 ----
@@ -283,6 +294,7 @@ function inputFrom(ptr) {
   var startPanelA = G.panel(94, 32, 'B', 2, true), startPanelB = G.panel(70, 44, 'B', 2, true);
 
   var spr = { cat: FA.catBack(), dog: FA.dog(), cit: { cat: FA.catCit(), dog: FA.dog() }, bubble: FA.bubble(), hyd: FA.hydrant(), arrow: FA.arrow(), warn: FA.warn() };
+  var sprGray = FA.catBackGray(), sprRecep = FA.catReceptionist(), sprJump = FA.catFrontJump(), it = 0, soundIt = 0, introT = null;
   var homeBtn = G.button(G.iconHome(), 'B', 1, 1, 0), sprCheer = FA.catCheer(), sprCushion = FA.cushion();
 
   // ---- 畫圖輔助 ----
@@ -327,27 +339,150 @@ function inputFrom(ptr) {
   }
 
   // ---- 整個場景（play／start 共用）----
+  function crewPos(T) {
+    var w = introT === null ? 1 : crewWalk(introT), doorX = TRUCK.x + 33, stp = (w > 0 && w < 1) ? Math.floor(T * 8) % 2 : 0, e = 1 - (1 - w) * (1 - w);
+    return { w: w, ox: Math.round(doorX + (CAT.x - doorX) * e), gx: Math.round(doorX + (GRAY.x - doorX) * w), oy: CAT.y - stp, gy: GRAY.y - stp };
+  }
   function drawScene(g, state, T, cheer) {
     var i, j, low = isLow(state), flashOn = low && (Math.floor(T * (isEmpty(state) ? 6 : 3)) % 2 === 0);
+    var cr = crewPos(T), driving = introT !== null && introT < INTRO.driveEnd, out = introT === null || introT >= INTRO.driveEnd + 0.1;
+    var tx = introT === null ? TRUCK.x : Math.round(truckX(introT)), bob = driving ? Math.floor(T * 14) % 2 : 0;
+    var press = (introT === null && screen === 'play' && ptr && ptr.mode === 'refill') ? Math.floor(T * 10) % 2 : 0;
     for (j = 0; j < FC.ROWS; j++) for (i = 0; i < FC.COLS; i++) drawWindow(g, FC.COLX[i], FC.ROWY[j], state.wins[j * FC.COLS + i], T);
     for (j = 0; j < FC.ROWS; j++) for (i = 0; i < FC.COLS; i++) drawSmoke(g, FC.COLX[i], FC.ROWY[j], state.wins[j * FC.COLS + i], T);
     // 補水管（消防栓 → 水車）
     var HP = [[HYD.x, HYD.y + 8], [HYD.x - 2, HYD.y + 18], [HYD.x - 8, HYD.y + 22], [60, 149], [52, 148], [PUMP.x + 1, PUMP.y + 3]];
-    line(g, HP, 'Y', 2);
-    if (ptr && ptr.mode === 'refill') line(g, HP, 'Y', 2, function (n) { return (n + Math.floor(T * 20)) % 6 < 2 ? 'A' : 'Y'; });
+    if (cr.w >= 1) {
+      line(g, HP, 'Y', 2);
+      if (ptr && ptr.mode === 'refill') line(g, HP, 'Y', 2, function (n) { return (n + Math.floor(T * 20)) % 6 < 2 ? 'A' : 'Y'; });
+    } else if (out) {            // 序幕：水線從水車拉到灰貓手上，灰貓到位後接上消防栓
+      var attach = Math.max(0, Math.min(1, (cr.w - 0.85) / 0.15)), hx = cr.gx + 16, hy = cr.gy + 10;
+      line(g, [[PUMP.x + 1, PUMP.y + 3], [PUMP.x + 5, 148], [Math.min(60, cr.gx), 149], [cr.gx + 6, 149], [hx + (HYD.x - hx) * attach, hy + (HYD.y + 8 - hy) * attach]], 'Y', 2);
+    }
     // 水車（水量條）＋紅閃
     if (flashOn) FA.halo(g, TRUCK.x, TRUCK.y + 2, FA.TW, FA.TH - 2);
-    G.blit(g, FA.truck(state.water, flashOn, low && Math.floor(T * 4) % 2 === 0), TRUCK.x, TRUCK.y);
+    G.blit(g, FA.truck(state.water, flashOn, driving ? Math.floor(T * 4) % 2 === 0 : (low && Math.floor(T * 4) % 2 === 0)), tx, TRUCK.y + bob);
     if (flashOn) G.blit(g, spr.warn, TRUCK.x + 19, TRUCK.y - 14);
     // 噴水管：水車 → 貓的左手
-    line(g, sag([PUMP.x + 1, PUMP.y], [CAT.x + 2, CAT.y + 9], 5, 14), 'Y', 2);
+    if (out) line(g, sag([PUMP.x + 1, PUMP.y], [cr.ox + 2, cr.oy + 9], 5, 14), 'Y', 2);
     // 消防栓＋低水量提示箭頭
     G.blit(g, spr.hyd, HYD.x, HYD.y);
     if (low) G.blit(g, spr.arrow, HYD.x + 2, HYD.y - 9 - (Math.floor(T * 4) % 2) * 2);
     // 消防貓（固定背面）＋右肩上方的噴嘴
-    G.rect(g, FC.NOZZLE.x - 1, FC.NOZZLE.y + 2, 2, 5, 'Y');
-    if (cheer >= 0) G.blit(g, sprCheer, CAT.x, CAT.y - 2 - Math.round(Math.abs(Math.sin(cheer * 5)) * 4)); else G.blit(g, spr.cat, CAT.x, CAT.y);
-    G.rect(g, FC.NOZZLE.x - 2, FC.NOZZLE.y + 1, 4, 4, 'K'); G.rect(g, FC.NOZZLE.x - 1, FC.NOZZLE.y + 2, 2, 3, 'M');
+    if (!out) return;
+    var dx = cr.ox - CAT.x, dy = cr.oy - CAT.y;
+    G.rect(g, FC.NOZZLE.x - 1 + dx, FC.NOZZLE.y + 2 + dy, 2, 5, 'Y');
+    if (cheer >= 0) G.blit(g, sprCheer, CAT.x, CAT.y - 2 - Math.round(Math.abs(Math.sin(cheer * 5)) * 4)); else G.blit(g, spr.cat, cr.ox, cr.oy);
+    G.rect(g, FC.NOZZLE.x - 2 + dx, FC.NOZZLE.y + 1 + dy, 4, 4, 'K'); G.rect(g, FC.NOZZLE.x - 1 + dx, FC.NOZZLE.y + 2 + dy, 2, 3, 'M');
+    // 灰貓消防員：伸手握消防栓水線；補水時上下「壓水」
+    var reach = cr.w >= 1 ? 3 : 0, gy = cr.gy + press;
+    G.blit(g, sprGray, cr.gx, gy);
+    G.rect(g, cr.gx + 15, gy + 8, 2 + reach, 3, 'K'); G.rect(g, cr.gx + 15, gy + 9, 1 + reach, 1, 'M');
+  }
+  // ---- 序幕：B 版四格分鏡 ----
+  var PANELS = [{ k: 'A', x: 6, y: 6, w: 98, h: 46 }, { k: 'B', x: 6, y: 57, w: 47, h: 46 }, { k: 'C', x: 57, y: 57, w: 47, h: 46 }, { k: 'D', x: 6, y: 108, w: 98, h: 48 }];
+  var CT = {};
+  function siren(g, cx, top, w2, on) {
+    G.rect(g, cx - w2 - 3, top, w2 * 2 + 6, 3, 'K'); G.rect(g, cx - w2, top + 3, w2 * 2, 7, 'K'); G.rect(g, cx - w2 + 1, top + 3, w2 * 2 - 2, 6, on ? 'R' : 'P'); G.rect(g, cx - w2 + 3, top + 4, 3, 2, 'W');
+    if (on) [[-w2 - 10, 2, 7, 2], [w2 + 4, 2, 7, 2], [-w2 - 7, 8, 5, 2], [w2 + 3, 8, 5, 2], [-1, -6, 2, 5]].forEach(function (r) { G.rect(g, cx + r[0], top + r[1], r[2], r[3], 'Y'); });
+  }
+  CT.A = function (w, h, now) {                     // 接線員接電話
+    var g = G.make(w, h), ring = Math.floor(now * 6) % 2 === 0, fl = h - 9, dk = h - 15;
+    G.rect(g, 0, 0, w, h, 'A');
+    G.rect(g, 5, 3, 20, 15, 'K'); G.rect(g, 6, 4, 18, 13, 'C'); G.rect(g, 14, 4, 2, 13, 'K'); G.rect(g, 6, 10, 18, 2, 'K'); G.blit(g, G.cloud(10), 8, 5);
+    G.rect(g, 0, fl, w, h - fl, 'E'); G.rect(g, 0, fl, w, 2, 'S');
+    G.blit(g, sprRecep, 30, dk - 14);
+    var x0 = 18, dw = 66;
+    G.rect(g, x0, dk, dw, h - dk, 'K'); G.rect(g, x0 + 1, dk + 1, dw - 2, h - dk - 1, 'T'); G.rect(g, x0 + 1, dk + 1, dw - 2, 2, 'E');
+    var px = x0 + dw - 14;
+    G.rect(g, px, dk - 4, 9, 5, 'K'); G.rect(g, px + 1, dk - 3, 7, 4, 'R'); G.rect(g, px + 2, dk - 6, 5, 3, 'K'); G.rect(g, px + 3, dk - 5, 3, 1, 'R');
+    if (ring) { G.rect(g, px - 4, dk - 10, 2, 1, 'Y'); G.rect(g, px + 11, dk - 10, 2, 1, 'Y'); G.rect(g, px - 6, dk - 7, 2, 1, 'Y'); G.rect(g, px + 13, dk - 7, 2, 1, 'Y'); }
+    G.blit(g, G.panel(44, 12, 'W', 0, false), 51, 1); G.rect(g, 55, 13, 3, 3, 'K'); G.rect(g, 56, 13, 1, 2, 'W');
+    return g;
+  };
+  CT.B = function (w, h, now) {                     // 警報燈特寫
+    var g = G.make(w, h), on = Math.floor(now * 3) % 2 === 0, i, fl = h - 8, cx = Math.floor(w / 2), top = Math.floor(h * 0.3);
+    G.rect(g, 0, 0, w, h, 'K'); for (i = 0; i < w; i += 6) G.rect(g, i, 0, 3, h, 'M');
+    if (on) { G.rect(g, 0, 0, w, h, 'M'); for (i = 0; i < w; i += 6) G.rect(g, i, 0, 3, h, 'P'); }
+    G.rect(g, 0, fl, w, h - fl, 'E');
+    siren(g, cx, top, Math.min(12, Math.floor(w / 4)), on);
+    G.rect(g, cx - 8, top + 12, 16, 8, 'K'); G.rect(g, cx - 7, top + 13, 14, 7, 'M');
+    return g;
+  };
+  CT.C = function (w, h, now) {                     // 消防貓跳起特寫
+    var g = G.make(w, h), i, fl = h - 9, hop = Math.round(Math.abs(Math.sin(now * 7)) * 5);
+    G.rect(g, 0, 0, w, h, 'A'); for (i = 0; i < w; i += 8) G.rect(g, i, 0, 3, fl, 'C');
+    G.rect(g, 0, fl, w, h - fl, 'E'); G.rect(g, 0, fl, w, 2, 'S');
+    G.blit(g, sprJump, Math.floor((w - 16) / 2), fl - 20 - hop);
+    for (i = 0; i < 3; i++) { G.rect(g, 4 + i * 2, fl - 24 + i * 6 + (hop > 2 ? 0 : 2), 6, 1, 'W'); G.rect(g, w - 10 - i * 2, fl - 24 + i * 6 + (hop > 2 ? 0 : 2), 6, 1, 'W'); }
+    return g;
+  };
+  CT.D = function (w, h, now) {                     // 馬路：消防車衝刺、遠處大樓冒煙
+    var g = G.make(w, h), i, frame = Math.floor(now * 6) % 2, rt = h - 20, bh = Math.min(30, rt - 4);
+    G.rect(g, 0, 0, w, rt, 'A'); G.blit(g, G.cloud(16), 36, 3); G.rect(g, 0, rt, w, 20, 'M'); G.rect(g, 0, rt, w, 1, 'K');
+    for (i = 0; i < 8; i++) G.rect(g, ((i * 14 - Math.floor(now * 40)) % 112 + 112) % 112 - 7, h - 8, 7, 2, 'W');
+    var bx = w - 22; G.rect(g, bx, rt - bh, 18, bh, 'K'); G.rect(g, bx + 1, rt - bh + 1, 16, bh - 1, 'M');
+    [[3, 4], [10, 4], [3, 14], [10, 14]].forEach(function (q) { if (q[1] + 5 < bh) G.rect(g, bx + q[0], rt - bh + q[1], 5, 5, 'C'); });
+    G.rect(g, bx + 10, rt - bh + 14, 5, 5, 'K'); G.blit(g, FA.flame(6, frame), bx + 9, rt - bh + 12); G.blit(g, FA.puff(3, false), bx + 6 + Math.round(Math.sin(now * 2) * 2), rt - bh - 6); G.blit(g, FA.puff(2, true), bx + 14, rt - bh - 11);
+    G.blit(g, FA.truck(1, false, Math.floor(now * 4) % 2 === 0), 28 + Math.round(Math.sin(now * 5)), h - 27 + Math.floor(now * 14) % 2);
+    [[2, rt + 4], [4, rt + 10], [0, h - 4], [6, rt - 4]].forEach(function (q, k) { G.rect(g, q[0] + (Math.floor(now * 20) + k * 3) % 8, q[1], 10, 1, 'W'); });
+    return g;
+  };
+  function drawPanels(g, T) {
+    G.rect(g, 0, 0, LW, LH, 'S');
+    var n = introPanels(it), i, k;
+    for (i = 0; i < n; i++) {
+      var P = PANELS[i], x = P.x, y = P.y, lt = it - INTRO.panelAt[i], src = CT[P.k](P.w, P.h, T), bc = 'K', a = null;
+      if (lt < 0.18) x += (Math.floor(lt * 40) % 2) ? 1 : -1;                          // 彈出抖動
+      if (P.k === 'B' || P.k === 'C') { a = alarmPhase(it, INTRO.panelAt[i]); bc = a === 'white' ? 'W' : a === 'red' ? 'R' : 'K'; }
+      G.rect(g, x - 2, y - 2, P.w + 4, P.h + 4, bc); G.blit(g, src, x, y);
+      if (a === 'dark') for (k = 0; k < 6; k++) { G.rect(g, x + 2 + k * 8, y + 1, 4, 1, 'Y'); G.rect(g, x + 6 + k * 8, y + P.h - 2, 4, 1, 'Y'); }
+    }
+    var c = introCount(it);
+    if (c > 0) {
+      var u = ((it - INTRO.countStart) % INTRO.countStep) / INTRO.countStep;
+      G.blit(g, G.outlined(G.outlined(G.textGrid(String(c), 'Y', u < 0.2 ? 4 : 3), 'K'), 'K'), PANELS[3].x + 8, PANELS[3].y + 3);
+    }
+  }
+  var BUBBLE = '大樓失火！';
+  function updateIntroText() {
+    var n = introPanels(it), live = it < INTRO.countEnd, typed = introTyped(it, BUBBLE.length), a;
+    txBubble.classList.toggle('hidden', !(live && n >= 1));
+    txBubble.textContent = BUBBLE.slice(0, typed) + (introCursor(it, BUBBLE.length) ? '▌' : '');
+    txAlarm.classList.toggle('hidden', !(live && n >= 2));
+    txGo.classList.toggle('hidden', !(live && n >= 3));
+    a = alarmPhase(it, INTRO.panelAt[1]);
+    flashText(txAlarm, a);
+    flashText(txGo, alarmPhase(it, INTRO.panelAt[2]));
+    txGO.classList.toggle('hidden', !(it >= INTRO.walkEnd && it < INTRO.goEnd));
+  }
+  function flashText(e, a) {
+    e.style.visibility = a === 'white' ? 'hidden' : 'visible';
+    e.style.color = a === 'dark' ? '#f0d37a' : '#e2725b';
+    e.style.transform = a === 'red' ? 'scale(1.12)' : 'none';
+  }
+  // ---- 序幕：流程、音效、略過 ----
+  function startIntro() {
+    resetRun(); st = createGame(Math.random, difficulty); preIgnite(st, Math.random);
+    it = 0; soundIt = -1; introT = 0; screen = 'intro'; ptr = null; hideAll(); ensureAudio();
+    skipEl.classList.remove('hidden');
+  }
+  function skipIntro() {
+    if (screen !== 'intro' || it >= INTRO.walkEnd) return;
+    it = INTRO.walkEnd; soundIt = it - 1e-6;
+  }
+  function beginPlay() {
+    screen = 'play'; ptr = null; st.t = 0; wasLow = false; introT = null;
+    skipEl.classList.add('hidden'); [txBubble, txAlarm, txGo, txGO].forEach(function (e) { e.classList.add('hidden'); });
+  }
+  function crossed(a, b, at) { return a < at && b >= at; }
+  function introSounds(a, b) {
+    var i, k;
+    for (i = 0; i < INTRO.panelAt.length; i++) if (crossed(a, b, INTRO.panelAt[i])) tone(400 + i * 60, 0, 0.08, 'square', SFX.SOFT);
+    if (crossed(a, b, INTRO.panelAt[1]) || crossed(a, b, INTRO.panelAt[2])) sfxWarn();
+    if (introTyped(a, BUBBLE.length) < introTyped(b, BUBBLE.length)) tone(1200, 0, 0.03, 'square', SFX.SOFT);
+    for (k = 0; k < 3; k++) if (crossed(a, b, INTRO.countStart + k * INTRO.countStep)) tone(k < 2 ? 520 : 780, 0, 0.15, 'square', SFX.SOFT);
+    if (crossed(a, b, INTRO.walkEnd)) tone(880, 0, 0.25, 'square', SFX.SOFT);
   }
   function drawTopBar(g) {
     G.blit(g, homeBtn, 1, 1);
@@ -429,24 +564,26 @@ function inputFrom(ptr) {
 
   function render(now) {
     var g = copy(bg), T = now / 1000;
+    introT = screen === 'intro' ? it : null;
+    if (screen === 'intro' && it < INTRO.countEnd) { drawPanels(g, T); updateIntroText(); G.paint(cv, g); return; }
     drawScene(g, st, T, winAt && now >= winAt + 700 ? (now - winAt - 700) / 1000 : -1);
     drawSpray(g, T);
     drawJumps(g, now);
     drawSparks(g);
     if (screen === 'start') { G.blit(g, startPanelA, 8, 30); G.blit(g, startPanelB, 20, 91); }
+    if (screen === 'intro') updateIntroText();
     drawTopBar(g);
     G.paint(cv, g);
   }
 
   // ---- 畫面切換 ----
-  function hideAll() { [titleEl, subEl, diffEl, btn, resultEl].forEach(function (e) { e.classList.add('hidden'); }); }
+  function hideAll() { [titleEl, subEl, diffEl, btn, resultEl, skipEl, txBubble, txAlarm, txGo, txGO].forEach(function (e) { e.classList.add('hidden'); }); }
   function markDiff() { Array.prototype.forEach.call(diffEl.children, function (b) { b.classList.toggle('on', b.getAttribute('data-d') === difficulty); }); }
   function toStart() {
     screen = 'start'; ptr = null; st = createGame(Math.random, difficulty); hideAll();
     [titleEl, subEl, diffEl, btn].forEach(function (e) { e.classList.remove('hidden'); }); markDiff();
   }
   function resetRun() { jumps = []; sparks = []; winAt = 0; celebrated = false; finishAt = 0; lastJumpEnd = 0; wasLow = false; }
-  function startGame() { resetRun(); st = createGame(Math.random, difficulty); screen = 'play'; ptr = null; hideAll(); ensureAudio(); }
 
   // ---- 結算面板（DOM 疊在 canvas 上）----
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -466,7 +603,7 @@ function inputFrom(ptr) {
     });
     resultEl.appendChild(el('div', 'rnote', '用時 ' + Math.round(st.time) + ' 秒　最佳 ' + best + ' 顆星'));
     var btns = el('div', 'rbtns'), again = el('button', 'alt', '再玩一次'), home = el('button', '', '回首頁');
-    again.addEventListener('click', startGame);
+    again.addEventListener('click', startIntro);
     home.addEventListener('click', function () { location.href = '../index.html'; });
     btns.appendChild(again); btns.appendChild(home); resultEl.appendChild(btns);
     resultEl.classList.remove('hidden');
@@ -475,7 +612,8 @@ function inputFrom(ptr) {
     var d = e.target.getAttribute && e.target.getAttribute('data-d'); if (!isDifficulty(d)) return;
     difficulty = d; markDiff(); try { localStorage.setItem(DKEY, d); } catch (err) {}
   });
-  btn.addEventListener('click', startGame);
+  btn.addEventListener('click', startIntro);
+  skipEl.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); skipIntro(); });
 
   function layout() {
     S = Math.max(2, Math.floor(Math.min(window.innerWidth / LW, window.innerHeight / LH)));
@@ -502,6 +640,10 @@ function inputFrom(ptr) {
   function frame(now) {
     var dt = last ? Math.min(FC.MAX_DT, (now - last) / 1000) : 0; last = now;
     if (screen === 'play') { onEvents(step(st, dt, inputFrom(ptr), Math.random), now); frameSounds(now); }
+    else if (screen === 'intro') {
+      var pv = soundIt; it += dt; introSounds(pv, it); soundIt = it;
+      if (it >= INTRO.goEnd) beginPlay();
+    }
     frameDt = dt;
     if (winAt && screen === 'play') {
       if (!celebrated && now >= winAt + 700) { celebrated = true; finishAt = Math.max(now + celebrate(3) + 200, lastJumpEnd); }
@@ -517,8 +659,9 @@ function inputFrom(ptr) {
   function inMute(p) { return p.x >= LW - 18 && p.x <= LW && p.y >= 0 && p.y <= 17; }
   cv.addEventListener('pointerdown', function (e) {
     var p = toLogic(e);
-    if (inHome(p)) { location.href = '../index.html'; return; }
-    if (inMute(p)) { ensureAudio(); muted = !muted; try { localStorage.setItem(MKEY, muted ? '1' : '0'); } catch (err) {} return; }
+    var chrome = screen !== 'intro' || it >= INTRO.countEnd;   // 分鏡期間按鈕被畫面蓋住，不接受點擊
+    if (chrome && inHome(p)) { location.href = '../index.html'; return; }
+    if (chrome && inMute(p)) { ensureAudio(); muted = !muted; try { localStorage.setItem(MKEY, muted ? '1' : '0'); } catch (err) {} return; }
     if (screen !== 'play' || st.over || ptr) return;
     ensureAudio();
     ptr = makePointer(p); ptr.id = e.pointerId;
