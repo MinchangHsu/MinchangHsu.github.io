@@ -6,8 +6,8 @@ const assert = require('node:assert');
 const html = fs.readFileSync(path.join(__dirname, '../games/fireCat/index.html'), 'utf8');
 const m = html.match(/<script id="logic">([\s\S]*?)<\/script>/);
 assert.ok(m, 'missing <script id="logic">');
-const L = new Function(m[1] + '\nreturn { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor, isDifficulty, INTRO, introPhase, introPanels, introCount, introTyped, introCursor, alarmPhase, introSkip, truckX, crewWalk, igniteOne, preIgnite };')();
-const { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor, isDifficulty, INTRO, introPhase, introPanels, introCount, introTyped, introCursor, alarmPhase, introSkip, truckX, crewWalk, igniteOne, preIgnite } = L;
+const L = new Function(m[1] + '\nreturn { FC, DIFFICULTY, createGame, step, neighbors, nozzleFrom, nozzleStep, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor, isDifficulty, INTRO, introPhase, introPanels, introCount, introTyped, introCursor, alarmPhase, introSkip, truckX, crewWalk, igniteOne, preIgnite };')();
+const { FC, DIFFICULTY, createGame, step, neighbors, nozzleFrom, nozzleStep, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor, isDifficulty, INTRO, introPhase, introPanels, introCount, introTyped, introCursor, alarmPhase, introSkip, truckX, crewWalk, igniteOne, preIgnite } = L;
 const NOIN = { spray: false, aim: null, refill: false };
 
 function mulberry32(a) {
@@ -107,10 +107,12 @@ assert.deepStrictEqual(neighbors(11), [8, 10]);
   assert.ok(Math.abs(st.t - FC.MAX_DT) < 1e-9);
 }
 
-// sprayEnd：射程夾住
-{ const e = sprayEnd({ x: 64, y: -40 }); assert.ok(Math.abs(e.len - FC.RANGE) < 1e-9 && Math.abs(e.y - (116 - FC.RANGE)) < 1e-9); }   // 距離 156 → 夾到射程
-assert.ok(FC.RANGE >= 100, '射程必須構得到最上層（約 99 格）');
-{ const e = sprayEnd({ x: 64, y: 90 }); assert.ok(Math.abs(e.x - 64) < 1e-9 && Math.abs(e.y - 90) < 1e-9 && Math.abs(e.len - 26) < 1e-9); }   // 射程內不動
+// 落點不再夾射程：最上排右欄窗中心直接命中
+{
+  const st = createGame(mulberry32(7), 'normal'); st.ignited = st.cfg.quota; st.wins[2].f = 2;
+  step(st, 0.05, { spray: true, aim: { x: 82, y: 24 }, refill: false }, mulberry32(1));
+  assert.ok(st.wins[2].f < 2, '落點在窗內應命中');
+}
 // windowIndexAt：窗中心命中；窗之間的牆面與屋外為 -1
 assert.strictEqual(windowIndexAt(28, 24), 0);
 assert.strictEqual(windowIndexAt(82, 90), 11);
@@ -164,14 +166,34 @@ assert.ok(inHydrant({ x: 100, y: 130 })); assert.ok(!inHydrant({ x: 60, y: 130 }
   st.water = 0.25; assert.ok(isLow(st)); st.water = 0.26; assert.ok(!isLow(st));
   st.water = 0; assert.ok(isEmpty(st) && isLow(st)); st.water = 0.01; assert.ok(!isEmpty(st));
 }
-// makePointer / inputFrom
-assert.strictEqual(makePointer({ x: 100, y: 130 }).mode, 'refill');
-assert.strictEqual(makePointer({ x: 30, y: 60 }).mode, 'spray');
-assert.deepStrictEqual(inputFrom({ mode: 'spray', x: 40, y: 70 }), { spray: true, aim: { x: 40, y: 58 }, refill: false });
+// makePointer / nozzleFrom / inputFrom
+const NZ = FC.NOZZLE;
+assert.strictEqual(makePointer({ x: 100, y: 130 }, NZ).mode, 'refill');          // 消防栓優先
+assert.strictEqual(makePointer({ x: NZ.x, y: NZ.y }, NZ).mode, 'spray');
+assert.strictEqual(makePointer({ x: NZ.x + FC.GRAB_R, y: NZ.y }, NZ).mode, 'spray');   // 恰在半徑上
+assert.strictEqual(makePointer({ x: NZ.x + FC.GRAB_R + 0.5, y: NZ.y }, NZ), null);
+assert.strictEqual(makePointer({ x: 30, y: 60 }, NZ), null);                       // 按在別處不抓
+{ const p = makePointer({ x: 60, y: 120 }, { x: 64, y: 116 }); assert.strictEqual(p.dx, 4); assert.strictEqual(p.dy, -4);
+  p.x = 30; p.y = 100; assert.deepStrictEqual(nozzleFrom(p), { x: 34, y: 96 });
+  p.x = -50; p.y = 0; assert.deepStrictEqual(nozzleFrom(p), { x: FC.NOZ_X[0], y: FC.NOZ_Y[0] });
+  p.x = 500; p.y = 500; assert.deepStrictEqual(nozzleFrom(p), { x: FC.NOZ_X[1], y: FC.NOZ_Y[1] });
+  p.x = 60; p.y = 120; assert.deepStrictEqual(inputFrom(p), { spray: true, aim: { x: 64, y: 116 - FC.REACH }, refill: false }); }
 assert.deepStrictEqual(inputFrom({ mode: 'refill', x: 100, y: 130 }), { spray: false, aim: null, refill: true });
 assert.deepStrictEqual(inputFrom(null), { spray: false, aim: null, refill: false });
-// 從非消防栓處按下、拖到消防栓上 → 仍是噴水（模式在按下時決定）
-{ const p = makePointer({ x: 30, y: 60 }); p.x = 100; p.y = 130; assert.strictEqual(inputFrom(p).spray, true); assert.strictEqual(inputFrom(p).refill, false); }
+// 抓住後拖到消防栓上 → 仍是噴水（模式在按下時決定）
+{ const p = makePointer({ x: NZ.x, y: NZ.y }, NZ); p.x = 100; p.y = 130; assert.strictEqual(inputFrom(p).spray, true); assert.strictEqual(inputFrom(p).refill, false); }
+// nozzleStep：飛回待命位置，不過衝
+{
+  let cur = { x: 100, y: 148 }, prev = Math.hypot(cur.x - NZ.x, cur.y - NZ.y);
+  for (let i = 0; i < 8; i++) {
+    cur = nozzleStep(cur, 0.05);
+    const d = Math.hypot(cur.x - NZ.x, cur.y - NZ.y);
+    assert.ok(d <= prev, '距離應遞減'); assert.ok(cur.x >= NZ.x && cur.y >= NZ.y, '不過衝'); prev = d;
+  }
+  assert.deepStrictEqual(cur, { x: NZ.x, y: NZ.y });
+  const home = nozzleStep({ x: NZ.x, y: NZ.y }, 0.05);
+  assert.deepStrictEqual(home, { x: NZ.x, y: NZ.y }); assert.notStrictEqual(home, FC.NOZZLE);
+}
 
 // starsFor 邊界（含等號）
 assert.strictEqual(starsFor('easy', 90), 3);    assert.strictEqual(starsFor('easy', 90.01), 2);

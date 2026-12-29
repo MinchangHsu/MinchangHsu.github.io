@@ -79,7 +79,7 @@
 // 規則：3 欄 × 4 層共 12 扇窗；起火有配額，火自己會長大、會蔓延；噴水減火勢、耗水；
 // 市民所在窗口的火撲滅就獲救；配額用完、全部火滅、市民都獲救 → 通關，沒有失敗狀態。
 var FC = {
-  COLS: 3, ROWS: 4, MAX_FIRE: 3, SPRAY_RATE: 0.8, RANGE: 105, AIM_OFFSET: 12, LOW_WATER: 0.25,
+  COLS: 3, ROWS: 4, MAX_FIRE: 3, SPRAY_RATE: 0.8, REACH: 60, GRAB_R: 10, NOZ_X: [6, 104], NOZ_Y: [80, 148], LOW_WATER: 0.25,
   MAX_DT: 0.05, FIRST_IGNITE: 1, RETRY: 1, TRUCK_X: 2,
   COLX: [19, 46, 73], ROWY: [16, 38, 60, 82],
   NOZZLE: { x: 64, y: 116 }, HYDRANT: { x: 96, y: 127 }
@@ -194,7 +194,7 @@ function step(st, dt, input, rnd) {
 
   // 噴水（耗水、命中的窗火勢下降）／補水（噴水優先，兩者不同時）
   if (input.spray && input.aim && st.water > 0) {
-    var end = sprayEnd(input.aim), hit = windowIndexAt(end.x, end.y);
+    var hit = windowIndexAt(input.aim.x, input.aim.y);
     st.water = Math.max(0, st.water - cfg.drain * dt);
     if (hit >= 0) wins[hit].f = Math.max(0, wins[hit].f - FC.SPRAY_RATE * dt);
   } else if (input.refill && !input.spray) {
@@ -223,12 +223,6 @@ function starsFor(difficulty, seconds) {
   return seconds <= cfg.star3 ? 3 : (seconds <= cfg.star2 ? 2 : 1);
 }
 
-// 水柱終點：從噴嘴射向 aim，長度夾在射程內
-function sprayEnd(aim) {
-  var dx = aim.x - FC.NOZZLE.x, dy = aim.y - FC.NOZZLE.y, d = Math.sqrt(dx * dx + dy * dy);
-  if (d <= FC.RANGE) return { x: aim.x, y: aim.y, len: d };
-  return { x: FC.NOZZLE.x + dx / d * FC.RANGE, y: FC.NOZZLE.y + dy / d * FC.RANGE, len: FC.RANGE };
-}
 // 命中哪一扇窗（窗框外各留一點容許誤差）；沒命中回 -1
 function windowIndexAt(x, y) {
   for (var r = 0; r < FC.ROWS; r++) for (var c = 0; c < FC.COLS; c++) {
@@ -239,12 +233,26 @@ function windowIndexAt(x, y) {
 function inHydrant(p) { return p.x >= FC.HYDRANT.x - 6 && p.y >= FC.HYDRANT.y - 12 && p.y <= FC.HYDRANT.y + 24; }
 function isLow(st) { return st.water <= FC.LOW_WATER; }
 function isEmpty(st) { return st.water <= 0; }
-// 手指：按下當下決定模式（消防栓上＝補水，其他＝噴水），之後拖到哪裡都不改
-function makePointer(p) { return { mode: inHydrant(p) ? 'refill' : 'spray', x: p.x, y: p.y }; }
+// 手指：按下當下決定模式（消防栓＝補水；按在水槍頭上＝抓住水槍噴水；其他地方＝不理），之後拖到哪裡都不改
+function makePointer(p, noz) {
+  if (inHydrant(p)) return { mode: 'refill', x: p.x, y: p.y };
+  if (Math.sqrt((p.x - noz.x) * (p.x - noz.x) + (p.y - noz.y) * (p.y - noz.y)) <= FC.GRAB_R) return { mode: 'spray', x: p.x, y: p.y, dx: noz.x - p.x, dy: noz.y - p.y };
+  return null;
+}
+function clampTo(v, r) { return Math.max(r[0], Math.min(r[1], v)); }
+// 抓住時的槍頭位置：手指位置加按下當下的相對位移，夾在可動範圍內
+function nozzleFrom(ptr) { return { x: clampTo(ptr.x + ptr.dx, FC.NOZ_X), y: clampTo(ptr.y + ptr.dy, FC.NOZ_Y) }; }
+// 放手後槍頭飛回貓手（指數趨近，約 0.25 秒到位，不過衝）
+function nozzleStep(cur, dt) {
+  var k = 1 - Math.exp(-dt / 0.06), x = cur.x + (FC.NOZZLE.x - cur.x) * k, y = cur.y + (FC.NOZZLE.y - cur.y) * k;
+  if (Math.abs(x - FC.NOZZLE.x) < 0.5 && Math.abs(y - FC.NOZZLE.y) < 0.5) return { x: FC.NOZZLE.x, y: FC.NOZZLE.y };
+  return { x: x, y: y };
+}
 function inputFrom(ptr) {
   if (!ptr) return { spray: false, aim: null, refill: false };
   if (ptr.mode === 'refill') return { spray: false, aim: null, refill: true };
-  return { spray: true, aim: { x: ptr.x, y: ptr.y - FC.AIM_OFFSET }, refill: false };
+  var n = nozzleFrom(ptr);
+  return { spray: true, aim: { x: n.x, y: n.y - FC.REACH }, refill: false };
 }
 </script>
 
