@@ -304,6 +304,17 @@ function inputFrom(ptr) {
   var spr = { cat: FA.catBack(), dog: FA.dog(), cit: { cat: FA.catCit(), dog: FA.dog() }, bubble: FA.bubble(), hyd: FA.hydrant(), arrow: FA.arrow(), warn: FA.warn() };
   var sprGray = FA.catBackGray(), sprRecep = FA.catReceptionist(), sprJump = FA.catFrontJump(), it = 0, soundIt = 0, introT = null, nozzlePos = { x: FC.NOZZLE.x, y: FC.NOZZLE.y };
   var homeBtn = G.button(G.iconHome(), 'B', 1, 1, 0), sprCheer = FA.catCheer(), sprCushion = FA.cushion();
+  // 樓頂待救貓（純裝飾）：3 隻站在屋簷上；通關前擔心搖晃＋閃 "!"，通關後歡呼跳躍
+  var ROOF = [{ x: 30, body: 'O' }, { x: 49, body: 'W' }, { x: 68, body: 'Y' }], ROOF_FEET = BY + 8;
+  ROOF.forEach(function (c) { c.idle = FA.catRoof(c.body); c.cheer = FA.catRoofCheer(c.body); });
+  function drawRoofCats(g, T, cheer) {
+    ROOF.forEach(function (c, k) {
+      var y = ROOF_FEET - 9;
+      if (cheer >= 0) { G.blit(g, c.cheer, c.x, y - Math.round(Math.abs(Math.sin(cheer * 5 + k * 1.3)) * 4)); return; }
+      G.blit(g, c.idle, c.x + (Math.floor(T * 2 + k) % 2), y);
+      if (Math.floor(T * 3 + k) % 2 === 0) { G.rect(g, c.x + 5, 0, 2, 3, 'R'); G.rect(g, c.x + 5, 4, 2, 2, 'R'); }
+    });
+  }
 
   // ---- 畫圖輔助 ----
   function line(g, pts, c, thick, dash) {
@@ -356,6 +367,7 @@ function inputFrom(ptr) {
     var cr = crewPos(T), driving = introT !== null && introT < INTRO.driveEnd, out = introT === null || introT >= INTRO.driveEnd + 0.1;
     var tx = introT === null ? TRUCK.x : Math.round(truckX(introT)), bob = driving ? Math.floor(T * 14) % 2 : 0;
     var press = (introT === null && screen === 'play' && ptr && ptr.mode === 'refill') ? Math.floor(T * 10) % 2 : 0;
+    drawRoofCats(g, T, cheer);
     for (j = 0; j < FC.ROWS; j++) for (i = 0; i < FC.COLS; i++) drawWindow(g, FC.COLX[i], FC.ROWY[j], state.wins[j * FC.COLS + i], T);
     for (j = 0; j < FC.ROWS; j++) for (i = 0; i < FC.COLS; i++) drawSmoke(g, FC.COLX[i], FC.ROWY[j], state.wins[j * FC.COLS + i], T);
     // 補水管（消防栓 → 水車）

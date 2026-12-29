@@ -287,10 +287,26 @@ var FA = (function () {
     return g;
   }
 
+  // 樓頂待救貓（正面、坐姿）：body = 毛色字母；待救＝手放下，歡呼＝雙手舉高。兩者同大小、腳底對齊
+  function catRoof(body) {
+    var g = G.make(12, 10);
+    G.blit(g, G.outlined(R([
+      '.OO....OO.', '.OOOOOOOO.', '.OKOOOOKO.', '.OOOPPOOO.', '..OOOOOO..', '.OOOOOOOO.', '.OOOOOOOO.', '.OO....OO.'
+    ])), 0, 0, body ? { O: body } : undefined);
+    return g;
+  }
+  function catRoofCheer(body) {
+    var g = G.make(12, 10);
+    G.blit(g, G.outlined(R([
+      'O........O', 'OO.OOOO.OO', 'OOOOOOOOOO', '.OKOOOOKO.', '.OOORROOO.', '..OOOOOO..', '.OOOOOOOO.', '.OO....OO.'
+    ])), 0, 0, body ? { O: body } : undefined);
+    return g;
+  }
+
   return {
     TW: TW, TH: TH,
     catFF: catFF, catBack: catBack, catCheer: catCheer, cushion: cushion, starEmpty: starEmpty, dog: dog, catCit: catCit, bubble: bubble, flame: flame, puff: puff,
     hydrant: hydrant, arrow: arrow, warn: warn, halo: halo, reticle: reticle, truck: truck,
-    catBackGray: catBackGray, catFrontJump: catFrontJump, catReceptionist: catReceptionist
+    catBackGray: catBackGray, catFrontJump: catFrontJump, catReceptionist: catReceptionist, catRoof: catRoof, catRoofCheer: catRoofCheer
   };
 })();
