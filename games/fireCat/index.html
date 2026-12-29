@@ -33,6 +33,59 @@ function createGame(rnd, difficulty) {
     citizenAt: citizenAt, lastIgnited: -1, rescued: { cat: 0, dog: 0 }, over: false, stars: 0, time: 0
   };
 }
+
+// 相鄰窗（上、左、右）；視窗索引 idx = row * COLS + col
+function neighbors(idx) {
+  var r = Math.floor(idx / FC.COLS), c = idx % FC.COLS, out = [];
+  if (r > 0) out.push(idx - FC.COLS);
+  if (c > 0) out.push(idx - 1);
+  if (c < FC.COLS - 1) out.push(idx + 1);
+  return out;
+}
+
+function pick(list, rnd) { return list[Math.floor(rnd() * list.length)]; }
+
+// 推進 dt 秒；input = { spray, aim, refill }；回傳這一步發生的事件
+function step(st, dt, input, rnd) {
+  var evs = [];
+  if (st.over) return evs;
+  dt = Math.min(dt, FC.MAX_DT);
+  st.t += dt;
+  var cfg = st.cfg, wins = st.wins, i, w;
+
+  // 起火（有配額；全部窗都在燒時不起火、不耗配額，稍後重試）
+  if (st.t >= st.nextIgnite && st.ignited < cfg.quota) {
+    var free = [];
+    for (i = 0; i < wins.length; i++) if (wins[i].f === 0 && wins[i].c === null) free.push(i);
+    var cand = free.filter(function (k) { return k !== st.lastIgnited; });
+    if (!cand.length) cand = free;
+    if (cand.length) {
+      var idx = pick(cand, rnd), kind = st.citizenAt[st.ignited] || null;
+      wins[idx].f = 1; wins[idx].s = 0; wins[idx].c = kind;
+      st.ignited++; st.lastIgnited = idx; st.nextIgnite = st.t + cfg.igniteEvery;
+      evs.push({ type: 'ignite', idx: idx, citizen: kind });
+    } else {
+      st.nextIgnite = st.t + FC.RETRY;
+    }
+  }
+
+  // 火勢成長與蔓延
+  var spreadTo = [];
+  for (i = 0; i < wins.length; i++) {
+    w = wins[i];
+    if (w.f <= 0) { w.s = 0; continue; }
+    w.f = Math.min(FC.MAX_FIRE, w.f + dt / cfg.growEvery);
+    if (w.f >= FC.MAX_FIRE) {
+      w.s += dt;
+      if (w.s >= cfg.spreadEvery) { w.s = 0; spreadTo.push(i); }
+    } else w.s = 0;
+  }
+  spreadTo.forEach(function (src) {
+    var open = neighbors(src).filter(function (k) { return wins[k].f === 0 && wins[k].c === null; });
+    if (open.length) { var k = pick(open, rnd); wins[k].f = 1; wins[k].s = 0; }
+  });
+  return evs;
+}
 </script>
 </body>
 </html>
