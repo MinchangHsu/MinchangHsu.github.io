@@ -692,7 +692,8 @@ function buildRodPieces(Lw) {
   }
   function drawWave() { G.paint(waveC, buildWave(Lw, frame)); waveC.className = 'px abs'; }
   function layout() {
-    S = PX.pickScale(5, 190, 140);
+    // 倍率下限 5 在手機上太大（關卡按鈕排不下、標題被切），小螢幕改下限 3
+    S = PX.pickScale(window.innerWidth < 500 || window.innerHeight < 450 ? 3 : 5, 190, 140);
     Lw = Math.ceil(window.innerWidth / S); Lh = Math.ceil(window.innerHeight / S);
     document.documentElement.style.setProperty('--sky', SKYH);
     drawWorld(); drawWave();
@@ -717,6 +718,10 @@ function buildRodPieces(Lw) {
     var panel = G.button(inner, 'O', 3, 2, 0);
     G.paint(rodC, panel); rodC.style.display = '';
     var rl = Math.floor((Lw - panel.w) / 2);
+    // 窄螢幕（手機直式）一排放不下 按鈕＋釣竿牌＋命數：牌子與命數移到第二排並整組置中
+    var narrow = Lw < 150, rowTop = narrow ? 21 : 2;
+    rodC.style.top = livesC.style.top = (rowTop * S) + 'px';
+    if (narrow) rl = Math.floor((Lw - panel.w - 2 - buildLives(lives, MAX_MISTAKES).w) / 2);
     rodC.style.left = (rl * S) + 'px';
     drawLives(rl + panel.w + 2);
   }
