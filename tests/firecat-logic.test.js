@@ -6,8 +6,8 @@ const assert = require('node:assert');
 const html = fs.readFileSync(path.join(__dirname, '../games/fireCat/index.html'), 'utf8');
 const m = html.match(/<script id="logic">([\s\S]*?)<\/script>/);
 assert.ok(m, 'missing <script id="logic">');
-const L = new Function(m[1] + '\nreturn { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor };')();
-const { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor } = L;
+const L = new Function(m[1] + '\nreturn { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor, isDifficulty };')();
+const { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor, isDifficulty } = L;
 const NOIN = { spray: false, aim: null, refill: false };
 
 function mulberry32(a) {
@@ -232,5 +232,9 @@ for (const d of ['easy', 'normal', 'hard']) {
   assert.strictEqual(st.rescued.cat + st.rescued.dog, DIFFICULTY[d].citizens);
   assert.ok(st.stars >= 1 && st.stars <= 3);
 }
+
+// 難度字串驗證：只認自己的 key，不認原型鏈上的名字（localStorage 被塞 constructor 之類時要退回預設）
+assert.ok(isDifficulty('easy') && isDifficulty('normal') && isDifficulty('hard'));
+for (const bad of ['constructor', '__proto__', 'toString', 'hasOwnProperty', '', null, undefined, 'bogus']) assert.ok(!isDifficulty(bad), String(bad));
 
 console.log('firecat-logic: ok');

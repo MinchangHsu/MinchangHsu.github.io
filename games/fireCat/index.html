@@ -81,6 +81,8 @@ var DIFFICULTY = {
   hard:   { quota: 10, citizens: 5, igniteEvery: 4, growEvery: 7,  spreadEvery: 6,  drain: 0.13, fill: 0.25,  star3: 110, star2: 190 }
 };
 
+function isDifficulty(key) { return typeof key === 'string' && Object.prototype.hasOwnProperty.call(DIFFICULTY, key); }
+
 function createGame(rnd, difficulty) {
   var cfg = DIFFICULTY[difficulty], wins = [], ords = [], i, citizenAt = {};
   for (i = 0; i < FC.COLS * FC.ROWS; i++) wins.push({ f: 0, c: null, s: 0 });
@@ -217,7 +219,7 @@ function inputFrom(ptr) {
   var screen = 'start', st = null, ptr = null, difficulty = 'normal', muted = false, raf = 0, last = 0, wasLow = false, tickAt = 0, actx = null;
   var jumps = [], sparks = [], winAt = 0, celebrated = false, finishAt = 0, lastJumpEnd = 0, frameDt = 0;
   var JUMP_MS = 900, JUMP_TOTAL = 1500;
-  try { var sd = localStorage.getItem(DKEY); if (DIFFICULTY[sd]) difficulty = sd; } catch (e) {}
+  try { var sd = localStorage.getItem(DKEY); if (isDifficulty(sd)) difficulty = sd; } catch (e) {}
   try { muted = localStorage.getItem(MKEY) === '1'; } catch (e) {}
 
   function copy(g) { var o = G.make(g.w, g.h); for (var y = 0; y < g.h; y++) o.p[y] = g.p[y].slice(); return o; }
@@ -434,7 +436,7 @@ function inputFrom(ptr) {
     resultEl.classList.remove('hidden');
   }
   diffEl.addEventListener('click', function (e) {
-    var d = e.target.getAttribute && e.target.getAttribute('data-d'); if (!d || !DIFFICULTY[d]) return;
+    var d = e.target.getAttribute && e.target.getAttribute('data-d'); if (!isDifficulty(d)) return;
     difficulty = d; markDiff(); try { localStorage.setItem(DKEY, d); } catch (err) {}
   });
   btn.addEventListener('click', startGame);
