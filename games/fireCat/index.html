@@ -79,7 +79,7 @@
 // 規則：3 欄 × 4 層共 12 扇窗；起火有配額，火自己會長大、會蔓延；噴水減火勢、耗水；
 // 市民所在窗口的火撲滅就獲救；配額用完、全部火滅、市民都獲救 → 通關，沒有失敗狀態。
 var FC = {
-  COLS: 3, ROWS: 4, MAX_FIRE: 3, SPRAY_RATE: 0.8, REACH: 30, GRAB_R: 9, GRAB_DY: 8, NOZ_X: [6, 104], NOZ_Y: [44, 132], LOW_WATER: 0.25,
+  COLS: 3, ROWS: 4, MAX_FIRE: 3, SPRAY_RATE: 0.8, REACH: 30, GRAB_HW: 5, GRAB_Y: [-2, 18], NOZ_X: [6, 104], NOZ_Y: [44, 132], LOW_WATER: 0.25,
   MAX_DT: 0.05, FIRST_IGNITE: 1, RETRY: 1, TRUCK_X: 2,
   COLX: [19, 46, 73], ROWY: [16, 38, 60, 82],
   NOZZLE: { x: 64, y: 112 }, HYDRANT: { x: 96, y: 127 }
@@ -236,8 +236,7 @@ function isEmpty(st) { return st.water <= 0; }
 // 手指：按下當下決定模式（消防栓＝補水；按在水槍頭上＝抓住水槍噴水；其他地方＝不理），之後拖到哪裡都不改
 function makePointer(p, noz) {
   if (inHydrant(p)) return { mode: 'refill', x: p.x, y: p.y };
-  var gy = noz.y + FC.GRAB_DY;
-  if (Math.sqrt((p.x - noz.x) * (p.x - noz.x) + (p.y - gy) * (p.y - gy)) <= FC.GRAB_R) return { mode: 'spray', x: p.x, y: p.y, dx: noz.x - p.x, dy: noz.y - p.y };
+  if (Math.abs(p.x - noz.x) <= FC.GRAB_HW && p.y >= noz.y + FC.GRAB_Y[0] && p.y <= noz.y + FC.GRAB_Y[1]) return { mode: 'spray', x: p.x, y: p.y, dx: noz.x - p.x, dy: noz.y - p.y };
   return null;
 }
 function clampTo(v, r) { return Math.max(r[0], Math.min(r[1], v)); }
@@ -395,14 +394,14 @@ function inputFrom(ptr) {
     var nx = Math.round(nozzlePos.x) + dx, ny = Math.round(nozzlePos.y) + dy, held = !!(ptr && ptr.mode === 'spray' && screen === 'play');
     var atRest = Math.abs(nozzlePos.x - FC.NOZZLE.x) + Math.abs(nozzlePos.y - FC.NOZZLE.y) < 1.5;
     if (cheer >= 0) G.blit(g, sprCheer, CAT.x, CAT.y - 2 - Math.round(Math.abs(Math.sin(cheer * 5)) * 4)); else G.blit(g, spr.cat, cr.ox, cr.oy);
-    // 水槍：槍口朝上；待命時輕晃 1 格提示可抓；水線從貓手一路接到水槍底部接口
-    var gunDef = sprGun, gx = nx - Math.floor(gunDef.g.w / 2), gyy = ny - ((screen === 'play' && !held && atRest && !st.over) ? Math.floor(T * 3) % 2 : 0);
-    line(g, sag([cr.ox + 2, cr.oy + 9], [gx + gunDef.ax, gyy + gunDef.ay], 4, 14), 'Y', 2);
-    G.blit(g, gunDef.g, gx, gyy);
     // 灰貓消防員：伸手握消防栓水線；補水時上下「壓水」
     var reach = cr.w >= 1 ? 3 : 0, gy = cr.gy + press;
     G.blit(g, sprGray, cr.gx, gy);
     G.rect(g, cr.gx + 15, gy + 8, 2 + reach, 3, 'K'); G.rect(g, cr.gx + 15, gy + 9, 1 + reach, 1, 'M');
+    // 水槍：槍口朝上；待命時輕晃 1 格提示可抓；水線從貓手一路接到水槍底部接口
+    var gunDef = sprGun, gx = nx - Math.floor(gunDef.g.w / 2), gyy = ny - ((screen === 'play' && !held && atRest && !st.over) ? Math.floor(T * 3) % 2 : 0);
+    line(g, sag([cr.ox + 2, cr.oy + 9], [gx + gunDef.ax, gyy + gunDef.ay], 4, 14), 'Y', 2);
+    G.blit(g, gunDef.g, gx, gyy);
   }
   // ---- 序幕：B 版四格分鏡 ----
   var PANELS = [{ k: 'A', x: 6, y: 6, w: 98, h: 46 }, { k: 'B', x: 6, y: 57, w: 47, h: 46 }, { k: 'C', x: 57, y: 57, w: 47, h: 46 }, { k: 'D', x: 6, y: 108, w: 98, h: 48 }];

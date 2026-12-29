@@ -169,13 +169,17 @@ assert.ok(inHydrant({ x: 100, y: 130 })); assert.ok(!inHydrant({ x: 60, y: 130 }
 // makePointer / nozzleFrom / inputFrom
 const NZ = FC.NOZZLE;
 assert.strictEqual(makePointer({ x: 100, y: 130 }, NZ).mode, 'refill');          // 消防栓優先
-const GY = NZ.y + FC.GRAB_DY;                                                      // 抓取圓心＝水槍圖案中心
+const GY = NZ.y + 8;                                                               // 水槍圖案中心
 assert.strictEqual(FC.REACH, 30);
 assert.strictEqual(makePointer({ x: NZ.x, y: GY }, NZ).mode, 'spray');
-assert.strictEqual(makePointer({ x: NZ.x, y: GY + FC.GRAB_R }, NZ).mode, 'spray');   // 恰在半徑上
-assert.strictEqual(makePointer({ x: NZ.x, y: GY + FC.GRAB_R + 0.5 }, NZ), null);
-assert.strictEqual(makePointer({ x: NZ.x, y: NZ.y - 5 }, NZ), null);                // 槍口上方空白不抓
+assert.strictEqual(makePointer({ x: NZ.x + FC.GRAB_HW, y: GY }, NZ).mode, 'spray');          // 恰在左右邊界上
+assert.strictEqual(makePointer({ x: NZ.x + FC.GRAB_HW + 0.5, y: GY }, NZ), null);
+assert.strictEqual(makePointer({ x: NZ.x, y: NZ.y + FC.GRAB_Y[0] }, NZ).mode, 'spray');      // 上邊界
+assert.strictEqual(makePointer({ x: NZ.x, y: NZ.y + FC.GRAB_Y[0] - 0.5 }, NZ), null);
+assert.strictEqual(makePointer({ x: NZ.x, y: NZ.y + FC.GRAB_Y[1] }, NZ).mode, 'spray');      // 下邊界
+assert.strictEqual(makePointer({ x: NZ.x, y: NZ.y + FC.GRAB_Y[1] + 0.5 }, NZ), null);
 assert.strictEqual(makePointer({ x: 30, y: 60 }, NZ), null);                       // 按在別處不抓
+assert.strictEqual(makePointer({ x: 58, y: 123 }, NZ), null);                       // 按在貓頭上不抓
 assert.strictEqual(makePointer({ x: 58, y: 135 }, NZ), null);                       // 貓身下方不抓
 // 四排窗在新範圍內都打得到：槍口 y 取上下限時落點涵蓋最上與最下排窗
 { const top = { mode: 'spray', x: 82, y: FC.NOZ_Y[0], dx: 0, dy: 0 }, bot = { mode: 'spray', x: 82, y: FC.NOZ_Y[1], dx: 0, dy: 0 };
