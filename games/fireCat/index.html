@@ -202,7 +202,7 @@ function inputFrom(ptr) {
 
   // ---- 狀態 ----
   var DKEY = 'fireCat.difficulty', MKEY = 'fireCat.muted';
-  var screen = 'start', st = null, ptr = null, difficulty = 'normal', muted = false, raf = 0, last = 0;
+  var screen = 'start', st = null, ptr = null, difficulty = 'normal', muted = false, raf = 0, last = 0, wasLow = false, tickAt = 0, actx = null;
   try { var sd = localStorage.getItem(DKEY); if (DIFFICULTY[sd]) difficulty = sd; } catch (e) {}
   try { muted = localStorage.getItem(MKEY) === '1'; } catch (e) {}
 
@@ -302,9 +302,49 @@ function inputFrom(ptr) {
     G.blit(g, G.button(G.iconSpeaker(muted), 'B', 1, 1, 0), LW - 17, 1);
   }
 
+  // ---- 噴水／準星／補水冒水 ----
+  function drawSpray(g, T) {
+    if (!ptr || !st || st.over) return;
+    var i;
+    if (ptr.mode === 'spray') {
+      var aim = inputFrom(ptr).aim, empty = isEmpty(st);
+      if (!empty) {
+        var end = sprayEnd(aim), sx = FC.NOZZLE.x, sy = FC.NOZZLE.y, len = Math.round(end.len), arc = Math.min(8, len * 0.15), k = Math.floor(T * 30);
+        for (i = 0; i <= len; i++) {
+          var u = i / (len || 1), px = sx + (end.x - sx) * u, py = sy + (end.y - sy) * u - Math.sin(Math.PI * u) * arc;
+          G.rect(g, Math.round(px), Math.round(py), 2, 2, ((i + k) % 6 < 3) ? 'A' : 'C');
+          if ((i + k) % 6 === 0) G.set(g, Math.round(px), Math.round(py), 'W');
+        }
+        for (i = 0; i < 6; i++) { var a = i * 1.05 + T * 8; G.set(g, Math.round(end.x + Math.cos(a) * 3), Math.round(end.y + Math.sin(a) * 3 - 1), 'W'); }
+      }
+      G.blit(g, FA.reticle(empty ? 'M' : 'R'), Math.round(aim.x) - 3, Math.round(aim.y) - 3);
+    } else {
+      for (i = 0; i < 4; i++) { var ph = (T * 2 + i / 4) % 1; G.set(g, HYD.x + 2 + i * 2, Math.round(HYD.y - 1 - Math.sin(ph * Math.PI) * 5), 'A'); }
+    }
+  }
+
+  // ---- 音效（沿用包裝禮物的做法；音量只用 SFX 三級）----
+  var ARP = [523, 659, 784, 1047, 1319, 1568, 2093, 2637];
+  function ensureAudio() {
+    if (!actx) { try { var A = window.AudioContext || window.webkitAudioContext; if (A) actx = new A(); } catch (e) {} }
+    if (actx && actx.state === 'suspended') actx.resume();
+  }
+  function tone(freq, at, dur, type, vol) {
+    if (!actx || muted) return;
+    var o = actx.createOscillator(), gn = actx.createGain(), t0 = actx.currentTime + at;
+    o.type = type || 'triangle'; o.frequency.value = freq;
+    gn.gain.setValueAtTime(vol || SFX.MELODY, t0); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(gn); gn.connect(sfxOut(actx)); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  function sfxSpray() { tone(150 + Math.random() * 40, 0, 0.1, 'sawtooth', SFX.SOFT * 0.6); }
+  function sfxRefill(water) { tone(300 + water * 500, 0, 0.12, 'sine', SFX.SOFT); }
+  function sfxRescue() { [784, 1047, 1319].forEach(function (f, i) { tone(f, i * 0.08, 0.18, 'triangle', SFX.MELODY); }); }
+  function sfxWarn() { tone(880, 0, 0.1, 'square', SFX.SOFT); tone(880, 0.16, 0.1, 'square', SFX.SOFT); }
+
   function render(now) {
     var g = copy(bg), T = now / 1000;
     drawScene(g, st, T);
+    drawSpray(g, T);
     if (screen === 'start') { G.blit(g, startPanelA, 8, 30); G.blit(g, startPanelB, 20, 91); }
     drawTopBar(g);
     G.paint(cv, g);
@@ -331,13 +371,50 @@ function inputFrom(ptr) {
   window.addEventListener('resize', layout);
 
   // ---- 迴圈：dt 夾在 MAX_DT 以內（分頁回到前景時不會一次爆發）----
-  function onEvents(evs, now) { /* Task 7、8 補上 */ }
+  function onEvents(evs, now) {
+    evs.forEach(function (e) { if (e.type === 'rescue') sfxRescue(); });
+  }
+  function frameSounds(now) {
+    if (screen !== 'play' || !st || st.over) { wasLow = false; return; }
+    var low = isLow(st);
+    if (low && !wasLow) sfxWarn();
+    wasLow = low;
+    if (ptr && now - tickAt > (ptr.mode === 'spray' ? 110 : 150) && (ptr.mode === 'refill' ? st.water < 1 : st.water > 0)) {
+      tickAt = now; if (ptr.mode === 'spray') sfxSpray(); else sfxRefill(st.water);
+    }
+  }
   function frame(now) {
     var dt = last ? Math.min(FC.MAX_DT, (now - last) / 1000) : 0; last = now;
-    if (screen === 'play') onEvents(step(st, dt, inputFrom(ptr), Math.random), now);
+    if (screen === 'play') { onEvents(step(st, dt, inputFrom(ptr), Math.random), now); frameSounds(now); }
     render(now);
     raf = requestAnimationFrame(frame);
   }
+
+  // ---- 輸入（Pointer Events：滑鼠與觸控共用；只認第一根手指）----
+  function toLogic(e) { var r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * LW, y: (e.clientY - r.top) / r.height * LH }; }
+  function inHome(p) { return p.x >= 0 && p.x <= 17 && p.y >= 0 && p.y <= 17; }
+  function inMute(p) { return p.x >= LW - 18 && p.x <= LW && p.y >= 0 && p.y <= 17; }
+  cv.addEventListener('pointerdown', function (e) {
+    var p = toLogic(e);
+    if (inHome(p)) { location.href = '../index.html'; return; }
+    if (inMute(p)) { ensureAudio(); muted = !muted; try { localStorage.setItem(MKEY, muted ? '1' : '0'); } catch (err) {} return; }
+    if (screen !== 'play' || st.over || ptr) return;
+    ensureAudio();
+    ptr = makePointer(p); ptr.id = e.pointerId;
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!ptr || e.pointerId !== ptr.id) return;
+    var p = toLogic(e); ptr.x = p.x; ptr.y = p.y;
+  });
+  function release(e) { if (ptr && e.pointerId === ptr.id) ptr = null; }
+  cv.addEventListener('pointerup', release);
+  cv.addEventListener('pointercancel', release);
+  cv.addEventListener('lostpointercapture', release);
+  window.addEventListener('blur', function () { ptr = null; });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) ptr = null; });
+  cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
   layout(); toStart(); raf = requestAnimationFrame(frame);
 })();
