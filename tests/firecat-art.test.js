@@ -20,7 +20,7 @@ assert.deepStrictEqual([t.w, t.h], [FA.TW, FA.TH]);
 // 所有精靈都能建立（列寬不一致會丟錯），且只用色票內的字母
 const grids = [
   FA.catBack(), FA.dog(), FA.catCit(), FA.bubble(), FA.hydrant(), FA.arrow(), FA.warn(), FA.cushion(), FA.catCheer(), FA.starEmpty(),
-  FA.catBackGray(), FA.catFrontJump(), FA.catReceptionist(), FA.flame(8, 0), FA.flame(16, 1), FA.puff(4, true), FA.reticle('R'), FA.truck(0.2, true, true)
+  FA.catBackGray(), FA.catFrontJump(), FA.catReceptionist(), FA.catRoof(), FA.catRoofCheer(), FA.catRoof('W'), FA.catRoofCheer('Y'), FA.flame(8, 0), FA.flame(16, 1), FA.puff(4, true), FA.reticle('R'), FA.truck(0.2, true, true)
 ];
 grids.forEach((g, i) => g.p.forEach(row => row.forEach(c => assert.ok(letters.includes(c), 'sprite ' + i + ' 用了色票外的字母 ' + c))));
 
@@ -34,6 +34,16 @@ assert.deepStrictEqual([FA.catReceptionist().w, FA.catReceptionist().h], [16, 24
   a.p.forEach((row, y) => row.forEach((c, x) => assert.strictEqual(c === '.', b.p[y][x] === '.', '灰貓輪廓與橘貓背面不同 ' + x + ',' + y)));
   assert.ok(!flat(b).includes('O'), '灰貓不應有橘色');
   assert.ok(flat(b).includes('M') && flat(b).includes('B'), '灰貓應有灰毛與藍帽');
+}
+
+// 樓頂待救貓：兩姿勢同大小（腳底對齊），歡呼姿勢手舉高（最上排有毛色）
+assert.deepStrictEqual([FA.catRoof().w, FA.catRoof().h], [12, 10]);
+assert.deepStrictEqual([FA.catRoofCheer().w, FA.catRoofCheer().h], [12, 10]);
+{
+  const flat = g => [].concat.apply([], g.p);
+  assert.ok(FA.catRoof('W').p.some(r => r.includes('W')) && !flat(FA.catRoof('W')).includes('O'), '換色貓不應殘留橘色');
+  const up = g => g.p.filter(r => r[1] === 'O').length;  // 最外側（手臂）那欄的毛色格數
+  assert.ok(up(FA.catRoofCheer()) > up(FA.catRoof()), '歡呼貓的手要舉得比待救貓高');
 }
 
 console.log('firecat-art: ok');
