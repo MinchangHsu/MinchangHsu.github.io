@@ -478,8 +478,8 @@ function inputFrom(ptr) {
   function crossed(a, b, at) { return a < at && b >= at; }
   function introSounds(a, b) {
     var i, k;
-    for (i = 0; i < INTRO.panelAt.length; i++) if (crossed(a, b, INTRO.panelAt[i])) tone(400 + i * 60, 0, 0.08, 'square', SFX.SOFT);
-    if (crossed(a, b, INTRO.panelAt[1]) || crossed(a, b, INTRO.panelAt[2])) sfxWarn();
+    for (i = 0; i < INTRO.panelAt.length; i++) if (crossed(a, b, INTRO.panelAt[i])) tone(400, 0, 0.08, 'square', SFX.SOFT);
+    if (crossed(a, b, INTRO.panelAt[1])) sfxWarn();
     if (introTyped(a, BUBBLE.length) < introTyped(b, BUBBLE.length)) tone(1200, 0, 0.03, 'square', SFX.SOFT);
     for (k = 0; k < 3; k++) if (crossed(a, b, INTRO.countStart + k * INTRO.countStep)) tone(k < 2 ? 520 : 780, 0, 0.15, 'square', SFX.SOFT);
     if (crossed(a, b, INTRO.walkEnd)) tone(880, 0, 0.25, 'square', SFX.SOFT);
@@ -565,7 +565,7 @@ function inputFrom(ptr) {
   function render(now) {
     var g = copy(bg), T = now / 1000;
     introT = screen === 'intro' ? it : null;
-    if (screen === 'intro' && it < INTRO.countEnd) { drawPanels(g, T); updateIntroText(); G.paint(cv, g); return; }
+    if (screen === 'intro' && it < INTRO.countEnd) { drawPanels(g, T); updateIntroText(); drawTopBar(g); G.paint(cv, g); return; }
     drawScene(g, st, T, winAt && now >= winAt + 700 ? (now - winAt - 700) / 1000 : -1);
     drawSpray(g, T);
     drawJumps(g, now);
@@ -614,6 +614,7 @@ function inputFrom(ptr) {
   });
   btn.addEventListener('click', startIntro);
   skipEl.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); skipIntro(); });
+  skipEl.addEventListener('click', skipIntro);      // 鍵盤 Enter／Space
 
   function layout() {
     S = Math.max(2, Math.floor(Math.min(window.innerWidth / LW, window.innerHeight / LH)));
@@ -659,9 +660,8 @@ function inputFrom(ptr) {
   function inMute(p) { return p.x >= LW - 18 && p.x <= LW && p.y >= 0 && p.y <= 17; }
   cv.addEventListener('pointerdown', function (e) {
     var p = toLogic(e);
-    var chrome = screen !== 'intro' || it >= INTRO.countEnd;   // 分鏡期間按鈕被畫面蓋住，不接受點擊
-    if (chrome && inHome(p)) { location.href = '../index.html'; return; }
-    if (chrome && inMute(p)) { ensureAudio(); muted = !muted; try { localStorage.setItem(MKEY, muted ? '1' : '0'); } catch (err) {} return; }
+    if (inHome(p)) { location.href = '../index.html'; return; }
+    if (inMute(p)) { ensureAudio(); muted = !muted; try { localStorage.setItem(MKEY, muted ? '1' : '0'); } catch (err) {} return; }
     if (screen !== 'play' || st.over || ptr) return;
     ensureAudio();
     ptr = makePointer(p); ptr.id = e.pointerId;
