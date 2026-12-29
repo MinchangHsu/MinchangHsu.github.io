@@ -70,7 +70,7 @@
 // 市民所在窗口的火撲滅就獲救；配額用完、全部火滅、市民都獲救 → 通關，沒有失敗狀態。
 var FC = {
   COLS: 3, ROWS: 4, MAX_FIRE: 3, SPRAY_RATE: 0.8, RANGE: 105, AIM_OFFSET: 12, LOW_WATER: 0.25,
-  MAX_DT: 0.05, FIRST_IGNITE: 1, RETRY: 1,
+  MAX_DT: 0.05, FIRST_IGNITE: 1, RETRY: 1, TRUCK_X: 2,
   COLX: [19, 46, 73], ROWY: [16, 38, 60, 82],
   NOZZLE: { x: 64, y: 116 }, HYDRANT: { x: 96, y: 127 }
 };
@@ -82,6 +82,52 @@ var DIFFICULTY = {
 };
 
 function isDifficulty(key) { return typeof key === 'string' && Object.prototype.hasOwnProperty.call(DIFFICULTY, key); }
+
+// 起一場火：成功回事件並更新 ignited / lastIgnited / nextIgnite；沒有空窗回 null（不耗配額）
+function igniteOne(st, rnd) {
+  var wins = st.wins, free = [], i;
+  for (i = 0; i < wins.length; i++) if (wins[i].f === 0 && wins[i].c === null) free.push(i);
+  var cand = free.filter(function (k) { return k !== st.lastIgnited; });
+  if (!cand.length) cand = free;
+  if (!cand.length) return null;
+  var idx = pick(cand, rnd), kind = st.citizenAt[st.ignited] || null;
+  wins[idx].f = 1; wins[idx].s = 0; wins[idx].c = kind;
+  st.ignited++; st.lastIgnited = idx; st.nextIgnite = st.t + st.cfg.igniteEvery;
+  return { type: 'ignite', idx: idx, citizen: kind };
+}
+// 序幕預先起第一場火：占配額第 1 次，其後起火間隔從 GO 起算
+function preIgnite(st, rnd) {
+  var ev = igniteOne(st, rnd);
+  if (ev) st.nextIgnite = st.cfg.igniteEvery;
+  return ev;
+}
+
+// ===== 序幕時間軸（秒）=====
+var INTRO = { panelAt: [0, 0.8, 1.6, 2.4], typeStart: 0.15, typeStep: 0.1, countStart: 2.4, countStep: 0.8, countEnd: 4.8, driveEnd: 6.2, doorEnd: 6.6, walkEnd: 8.0, goEnd: 8.8 };
+var EPS = 1e-9;
+function introPhase(t) {
+  return t < INTRO.countStart ? 'panels' : t < INTRO.countEnd ? 'count' : t < INTRO.driveEnd ? 'drive' :
+    t < INTRO.doorEnd ? 'doors' : t < INTRO.walkEnd ? 'walk' : t < INTRO.goEnd ? 'go' : 'done';
+}
+function introPanels(t) { var n = 0; for (var i = 0; i < INTRO.panelAt.length; i++) if (t >= INTRO.panelAt[i] - EPS) n = i + 1; return n; }
+function introCount(t) {
+  if (t < INTRO.countStart - EPS || t >= INTRO.countEnd - EPS) return 0;
+  return 3 - Math.floor((t - INTRO.countStart) / INTRO.countStep + EPS);
+}
+function introTyped(t, len) { return Math.max(0, Math.min(len, Math.floor((t - INTRO.typeStart) / INTRO.typeStep + EPS))); }
+function introCursor(t, len) { return t >= 0 && t < INTRO.typeStart + len * INTRO.typeStep + 0.4 && Math.floor(t * 8) % 2 === 0; }
+function alarmPhase(t, at) {
+  if (t >= INTRO.countStart - EPS) return null;
+  var u = Math.floor((t - at) / 0.125 + EPS);
+  return u < 0 ? null : u === 0 ? 'white' : u % 2 === 1 ? 'red' : 'dark';
+}
+function introSkip(t) { return t < INTRO.walkEnd ? INTRO.walkEnd : t; }
+function truckX(t) {
+  if (t <= INTRO.countEnd) return -50;
+  var u = Math.min(1, (t - INTRO.countEnd) / (INTRO.driveEnd - INTRO.countEnd));
+  return -50 + (FC.TRUCK_X + 50) * (1 - (1 - u) * (1 - u));
+}
+function crewWalk(t) { return Math.max(0, Math.min(1, (t - INTRO.doorEnd) / (INTRO.walkEnd - INTRO.doorEnd))); }
 
 function createGame(rnd, difficulty) {
   var cfg = DIFFICULTY[difficulty], wins = [], ords = [], i, citizenAt = {};
@@ -116,18 +162,8 @@ function step(st, dt, input, rnd) {
 
   // 起火（有配額；全部窗都在燒時不起火、不耗配額，稍後重試）
   if (st.t >= st.nextIgnite && st.ignited < cfg.quota) {
-    var free = [];
-    for (i = 0; i < wins.length; i++) if (wins[i].f === 0 && wins[i].c === null) free.push(i);
-    var cand = free.filter(function (k) { return k !== st.lastIgnited; });
-    if (!cand.length) cand = free;
-    if (cand.length) {
-      var idx = pick(cand, rnd), kind = st.citizenAt[st.ignited] || null;
-      wins[idx].f = 1; wins[idx].s = 0; wins[idx].c = kind;
-      st.ignited++; st.lastIgnited = idx; st.nextIgnite = st.t + cfg.igniteEvery;
-      evs.push({ type: 'ignite', idx: idx, citizen: kind });
-    } else {
-      st.nextIgnite = st.t + FC.RETRY;
-    }
+    var ev = igniteOne(st, rnd);
+    if (ev) evs.push(ev); else st.nextIgnite = st.t + FC.RETRY;
   }
 
   // 火勢成長與蔓延

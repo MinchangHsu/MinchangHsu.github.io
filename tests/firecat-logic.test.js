@@ -6,8 +6,8 @@ const assert = require('node:assert');
 const html = fs.readFileSync(path.join(__dirname, '../games/fireCat/index.html'), 'utf8');
 const m = html.match(/<script id="logic">([\s\S]*?)<\/script>/);
 assert.ok(m, 'missing <script id="logic">');
-const L = new Function(m[1] + '\nreturn { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor, isDifficulty };')();
-const { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor, isDifficulty } = L;
+const L = new Function(m[1] + '\nreturn { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor, isDifficulty, INTRO, introPhase, introPanels, introCount, introTyped, introCursor, alarmPhase, introSkip, truckX, crewWalk, igniteOne, preIgnite };')();
+const { FC, DIFFICULTY, createGame, step, neighbors, sprayEnd, windowIndexAt, inHydrant, isLow, isEmpty, makePointer, inputFrom, starsFor, isDifficulty, INTRO, introPhase, introPanels, introCount, introTyped, introCursor, alarmPhase, introSkip, truckX, crewWalk, igniteOne, preIgnite } = L;
 const NOIN = { spray: false, aim: null, refill: false };
 
 function mulberry32(a) {
@@ -236,5 +236,50 @@ for (const d of ['easy', 'normal', 'hard']) {
 // 難度字串驗證：只認自己的 key，不認原型鏈上的名字（localStorage 被塞 constructor 之類時要退回預設）
 assert.ok(isDifficulty('easy') && isDifficulty('normal') && isDifficulty('hard'));
 for (const bad of ['constructor', '__proto__', 'toString', 'hasOwnProperty', '', null, undefined, 'bogus']) assert.ok(!isDifficulty(bad), String(bad));
+
+// ===== 序幕 =====
+{
+  const ph = [[0,'panels'],[2.39,'panels'],[2.4,'count'],[4.79,'count'],[4.8,'drive'],[6.19,'drive'],[6.2,'doors'],[6.59,'doors'],[6.6,'walk'],[7.99,'walk'],[8.0,'go'],[8.79,'go'],[8.8,'done']];
+  for (const [t, p] of ph) assert.strictEqual(introPhase(t), p, 'introPhase ' + t);
+  for (const [t, n] of [[-1,0],[0,1],[0.79,1],[0.8,2],[1.6,3],[2.4,4],[9,4]]) assert.strictEqual(introPanels(t), n, 'introPanels ' + t);
+  for (const [t, n] of [[1,0],[2.4,3],[3.19,3],[3.2,2],[4.0,1],[4.79,1],[4.8,0]]) assert.strictEqual(introCount(t), n, 'introCount ' + t);
+  for (const [t, n] of [[0.1,0],[0.15,0],[0.26,1],[0.65,5],[5,5]]) assert.strictEqual(introTyped(t, 5), n, 'introTyped ' + t);
+  assert.strictEqual(introTyped(5, 0), 0);
+  assert.strictEqual(introCursor(0.3, 5), true);
+  assert.strictEqual(introCursor(0.3 + 0.125, 5), false);
+  assert.strictEqual(introCursor(2, 5), false);
+  assert.strictEqual(alarmPhase(0.82, 0.8), 'white');
+  assert.strictEqual(alarmPhase(0.95, 0.8), 'red');
+  assert.strictEqual(alarmPhase(1.08, 0.8), 'dark');
+  assert.strictEqual(alarmPhase(2.4, 0.8), null);
+  assert.strictEqual(alarmPhase(0.5, 0.8), null);
+  assert.strictEqual(introSkip(3), 8.0);
+  assert.strictEqual(introSkip(8.4), 8.4);
+  assert.strictEqual(introSkip(introSkip(1)), 8.0);
+  assert.strictEqual(FC.TRUCK_X, 2);
+  assert.strictEqual(truckX(0), -50); assert.strictEqual(truckX(4.8), -50);
+  assert.strictEqual(truckX(6.2), FC.TRUCK_X); assert.strictEqual(truckX(99), FC.TRUCK_X);
+  let prevX = -50; for (let t = 4.9; t < 6.15; t += 0.1) { const x = truckX(t); assert.ok(x > prevX && x < FC.TRUCK_X, 'truckX 單調 ' + t); prevX = x; }
+  assert.strictEqual(crewWalk(6.6), 0); assert.ok(Math.abs(crewWalk(7.3) - 0.5) < 1e-9);
+  assert.strictEqual(crewWalk(8.0), 1); assert.strictEqual(crewWalk(99), 1);
+
+  for (const d of ['easy', 'normal', 'hard']) {
+    const st = createGame(mulberry32(7), d), cfg = DIFFICULTY[d];
+    const ev = preIgnite(st, mulberry32(8));
+    assert.strictEqual(ev.type, 'ignite');
+    assert.strictEqual(st.ignited, 1); assert.strictEqual(st.t, 0);
+    assert.strictEqual(st.wins.filter(w => w.f === 1).length, 1);
+    assert.strictEqual(st.nextIgnite, cfg.igniteEvery);
+    assert.strictEqual(st.wins[ev.idx].c, st.citizenAt[0] || null);
+    const r = mulberry32(9);
+    while (st.t < cfg.igniteEvery - 0.06) step(st, 0.05, NOIN, r);
+    assert.strictEqual(st.ignited, 1, d + ' 太早起第 2 場');
+    for (let i = 0; i < 4 && st.ignited < 2; i++) step(st, 0.05, NOIN, r);
+    assert.strictEqual(st.ignited, 2, d + ' 應起第 2 場');
+  }
+  // 沒有空窗時 igniteOne 回 null 且不耗配額
+  const full = createGame(mulberry32(1), 'easy'); full.wins.forEach(w => { w.f = 1; });
+  assert.strictEqual(igniteOne(full, mulberry32(1)), null); assert.strictEqual(full.ignited, 0);
+}
 
 console.log('firecat-logic: ok');
