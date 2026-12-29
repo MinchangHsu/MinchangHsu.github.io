@@ -264,9 +264,33 @@ var FA = (function () {
     return g;
   }
 
+  // 灰貓消防員（背面）：橘貓背面換色——毛灰、帽藍、反光條白
+  function catBackGray() { var g = G.make(16, 18); G.blit(g, catBack(), 0, 0, { O: 'M', R: 'B', M: 'W' }); return g; }
+  // 跳起的消防貓（正面、雙手舉高、腳張開）
+  function catFrontJump() {
+    return G.outlined(R([
+      'O............O', 'Y............Y', 'Y.O........O.Y', 'YOOO.RRRR.OOOY', 'YOO.RRYYRR.OOY', '.YRRRRRRRRRRY.',
+      '..OOOOOOOOOO..', '..OKOOOOOKOO..', '..OOOOWWOOOO..', '..OOOWPPWOOO..', '...OOOOOOOO...', '.YYYYYYYYYYYY.',
+      '.YYMMMMMMMMYY.', '..YYYYYYYYYY..', '..YYYYYYYYYY..', '..YYY....YYY..', '..KKK....KKK..'
+    ]));
+  }
+  // 貓咪接線員（正面白貓＋耳機＋藍制服）
+  function catReceptionist() {
+    var g = G.make(16, 24);
+    G.rect(g, 1, 12, 14, 12, 'K'); G.rect(g, 2, 13, 12, 11, 'B');
+    G.rect(g, 6, 12, 4, 2, 'W'); G.set(g, 7, 14, 'W'); G.set(g, 8, 14, 'W');
+    G.blit(g, catCit(), 1, 0);
+    G.rect(g, 4, 2, 8, 1, 'K');
+    G.rect(g, 0, 6, 2, 4, 'K'); G.rect(g, 14, 6, 2, 4, 'K');
+    G.rect(g, 0, 7, 1, 2, 'R'); G.rect(g, 15, 7, 1, 2, 'R');
+    G.rect(g, 1, 10, 1, 3, 'K'); G.rect(g, 2, 12, 4, 1, 'K'); G.set(g, 6, 12, 'R');
+    return g;
+  }
+
   return {
     TW: TW, TH: TH,
     catFF: catFF, catBack: catBack, catCheer: catCheer, cushion: cushion, starEmpty: starEmpty, dog: dog, catCit: catCit, bubble: bubble, flame: flame, puff: puff,
-    hydrant: hydrant, arrow: arrow, warn: warn, halo: halo, reticle: reticle, truck: truck
+    hydrant: hydrant, arrow: arrow, warn: warn, halo: halo, reticle: reticle, truck: truck,
+    catBackGray: catBackGray, catFrontJump: catFrontJump, catReceptionist: catReceptionist
   };
 })();
