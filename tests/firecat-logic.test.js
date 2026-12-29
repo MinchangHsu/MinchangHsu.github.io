@@ -107,7 +107,7 @@ assert.deepStrictEqual(neighbors(11), [8, 10]);
   assert.ok(Math.abs(st.t - FC.MAX_DT) < 1e-9);
 }
 
-// 落點不再夾射程：最上排右欄窗中心直接命中
+// 落點在最上排右欄窗中心：直接命中
 {
   const st = createGame(mulberry32(7), 'normal'); st.ignited = st.cfg.quota; st.wins[2].f = 2;
   step(st, 0.05, { spray: true, aim: { x: 82, y: 24 }, refill: false }, mulberry32(1));
@@ -173,6 +173,7 @@ assert.strictEqual(makePointer({ x: NZ.x, y: NZ.y }, NZ).mode, 'spray');
 assert.strictEqual(makePointer({ x: NZ.x + FC.GRAB_R, y: NZ.y }, NZ).mode, 'spray');   // 恰在半徑上
 assert.strictEqual(makePointer({ x: NZ.x + FC.GRAB_R + 0.5, y: NZ.y }, NZ), null);
 assert.strictEqual(makePointer({ x: 30, y: 60 }, NZ), null);                       // 按在別處不抓
+assert.strictEqual(makePointer({ x: 58, y: 123 }, NZ), null);                       // 按在貓頭上不抓（貓身從 y 121 起）
 { const p = makePointer({ x: 60, y: 120 }, { x: 64, y: 116 }); assert.strictEqual(p.dx, 4); assert.strictEqual(p.dy, -4);
   p.x = 30; p.y = 100; assert.deepStrictEqual(nozzleFrom(p), { x: 34, y: 96 });
   p.x = -50; p.y = 0; assert.deepStrictEqual(nozzleFrom(p), { x: FC.NOZ_X[0], y: FC.NOZ_Y[0] });

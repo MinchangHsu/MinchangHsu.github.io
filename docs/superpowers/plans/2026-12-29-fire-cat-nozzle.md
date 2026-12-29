@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - 一般 script、不用 ES module、不引用外部資源、只用 16 色；沿用現有 `ptr`／`inputFrom` 資料流，`inputFrom` 回傳形狀仍為 `{ spray, aim, refill }`。
-- 常數（暫定）：`FC.REACH = 60`、`FC.GRAB_R = 10`、`FC.NOZ_X = [6, 104]`、`FC.NOZ_Y = [80, 148]`、回彈約 0.25 秒；`FC.NOZZLE = {64, 116}` 為待命位置。
+- 常數（暫定）：`FC.REACH = 60`、`FC.GRAB_R = 8`、`FC.NOZ_X = [6, 104]`、`FC.NOZ_Y = [80, 148]`、回彈約 0.25 秒；`FC.NOZZLE = {64, 116}` 為待命位置。
 - 刪除不再使用的 `FC.RANGE`、`FC.AIM_OFFSET`、`sprayEnd`（及其測試）。
 - 不改：補水、水量與紅閃、火勢、救援、難度、星星、序幕。
 - 提交訊息用繁體中文 `feat:`／`fix:`，結尾加 `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`；`git add` 只加指定檔案。不 push、不 merge，除非使用者要求。

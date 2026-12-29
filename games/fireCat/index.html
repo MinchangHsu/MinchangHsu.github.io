@@ -79,7 +79,7 @@
 // 規則：3 欄 × 4 層共 12 扇窗；起火有配額，火自己會長大、會蔓延；噴水減火勢、耗水；
 // 市民所在窗口的火撲滅就獲救；配額用完、全部火滅、市民都獲救 → 通關，沒有失敗狀態。
 var FC = {
-  COLS: 3, ROWS: 4, MAX_FIRE: 3, SPRAY_RATE: 0.8, REACH: 60, GRAB_R: 10, NOZ_X: [6, 104], NOZ_Y: [80, 148], LOW_WATER: 0.25,
+  COLS: 3, ROWS: 4, MAX_FIRE: 3, SPRAY_RATE: 0.8, REACH: 60, GRAB_R: 8, NOZ_X: [6, 104], NOZ_Y: [80, 148], LOW_WATER: 0.25,
   MAX_DT: 0.05, FIRST_IGNITE: 1, RETRY: 1, TRUCK_X: 2,
   COLX: [19, 46, 73], ROWY: [16, 38, 60, 82],
   NOZZLE: { x: 64, y: 116 }, HYDRANT: { x: 96, y: 127 }
@@ -482,7 +482,7 @@ function inputFrom(ptr) {
     it = INTRO.walkEnd; soundIt = it - 1e-6;
   }
   function beginPlay() {
-    screen = 'play'; ptr = null; st.t = 0; wasLow = false; introT = null;
+    screen = 'play'; ptr = null; nozzlePos = { x: FC.NOZZLE.x, y: FC.NOZZLE.y }; st.t = 0; wasLow = false; introT = null;
     skipEl.classList.add('hidden'); [txBubble, txAlarm, txGo, txGO].forEach(function (e) { e.classList.add('hidden'); });
   }
   function crossed(a, b, at) { return a < at && b >= at; }
@@ -537,7 +537,7 @@ function inputFrom(ptr) {
   function drawGrabHint(g, T) {
     if (screen !== 'play' || ptr || !st || st.over || Math.floor(T * 6) % 2) return;
     if (Math.abs(nozzlePos.x - FC.NOZZLE.x) + Math.abs(nozzlePos.y - FC.NOZZLE.y) > 1.5) return;
-    for (var i = 0; i < 16; i++) { var a = i / 16 * Math.PI * 2; G.set(g, Math.round(FC.NOZZLE.x + Math.cos(a) * 7), Math.round(FC.NOZZLE.y + 2 + Math.sin(a) * 7), 'Y'); }
+    for (var i = 0; i < 16; i++) { var a = i / 16 * Math.PI * 2; G.set(g, Math.round(FC.NOZZLE.x + Math.cos(a) * 8), Math.round(FC.NOZZLE.y + 1 + Math.sin(a) * 8), 'Y'); }
   }
   // ---- 噴水／落點水花／補水冒水 ----
   function drawSpray(g, T) {
