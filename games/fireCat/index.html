@@ -303,7 +303,7 @@ function inputFrom(ptr) {
   var startPanelA = G.panel(94, 32, 'B', 2, true), startPanelB = G.panel(70, 44, 'B', 2, true);
 
   var spr = { cat: FA.catBack(), dog: FA.dog(), cit: { cat: FA.catCit(), dog: FA.dog() }, bubble: FA.bubble(), hyd: FA.hydrant(), arrow: FA.arrow(), warn: FA.warn() };
-  var sprGray = FA.catBackGray(), sprRecep = FA.catReceptionist(), sprJump = FA.catFrontJump(), it = 0, soundIt = 0, introT = null, nozzlePos = { x: FC.NOZZLE.x, y: FC.NOZZLE.y };
+  var sprGray = FA.catBackGray(), sprRecep = FA.catReceptionist(), sprJump = FA.catFrontJump(), it = 0, soundIt = 0, introT = null, nozzlePos = { x: FC.NOZZLE.x, y: FC.NOZZLE.y }, sprGun = FA.nozzle('b');
   var homeBtn = G.button(G.iconHome(), 'B', 1, 1, 0), sprCheer = FA.catCheer(), sprCushion = FA.cushion();
   // 樓頂待救貓（純裝飾）：3 隻站在屋簷上；通關前擔心搖晃＋閃 "!"，通關後歡呼跳躍
   var ROOF = [{ x: 30, body: 'O' }, { x: 49, body: 'W' }, { x: 68, body: 'Y' }], ROOF_FEET = BY + 8;
@@ -392,11 +392,13 @@ function inputFrom(ptr) {
     // 消防貓（固定背面）＋右肩上方的噴嘴
     if (!out) return;
     var dx = cr.ox - CAT.x, dy = cr.oy - CAT.y;
-    var nx = Math.round(nozzlePos.x) + dx, ny = Math.round(nozzlePos.y) + dy, away = Math.abs(nozzlePos.x - FC.NOZZLE.x) + Math.abs(nozzlePos.y - FC.NOZZLE.y) > 1.5;
-    if (away) line(g, sag([cr.ox + 2, cr.oy + 9], [nx, ny + 7], 4, 14), 'Y', 2);      // 水槍被拉開：貓手 → 槍頭
-    G.rect(g, nx - 1, ny + 2, 2, 5, 'Y');
+    var nx = Math.round(nozzlePos.x) + dx, ny = Math.round(nozzlePos.y) + dy, held = !!(ptr && ptr.mode === 'spray' && screen === 'play');
+    var atRest = Math.abs(nozzlePos.x - FC.NOZZLE.x) + Math.abs(nozzlePos.y - FC.NOZZLE.y) < 1.5;
     if (cheer >= 0) G.blit(g, sprCheer, CAT.x, CAT.y - 2 - Math.round(Math.abs(Math.sin(cheer * 5)) * 4)); else G.blit(g, spr.cat, cr.ox, cr.oy);
-    G.rect(g, nx - 2, ny + 1, 4, 4, 'K'); G.rect(g, nx - 1, ny + 2, 2, 3, 'M');
+    // 水槍：槍口朝上；待命時輕晃 1 格提示可抓；水線從貓手一路接到水槍底部接口
+    var gunDef = sprGun, gx = nx - Math.floor(gunDef.g.w / 2), gyy = ny - ((screen === 'play' && !held && atRest && !st.over) ? Math.floor(T * 3) % 2 : 0);
+    line(g, sag([cr.ox + 2, cr.oy + 9], [gx + gunDef.ax, gyy + gunDef.ay], 4, 14), 'Y', 2);
+    G.blit(g, gunDef.g, gx, gyy);
     // 灰貓消防員：伸手握消防栓水線；補水時上下「壓水」
     var reach = cr.w >= 1 ? 3 : 0, gy = cr.gy + press;
     G.blit(g, sprGray, cr.gx, gy);
@@ -546,12 +548,6 @@ function inputFrom(ptr) {
     }
   }
 
-  // ---- 待命提示：水槍在貓手上時閃爍的黃色小圈 ----
-  function drawGrabHint(g, T) {
-    if (screen !== 'play' || ptr || !st || st.over || Math.floor(T * 6) % 2) return;
-    if (Math.abs(nozzlePos.x - FC.NOZZLE.x) + Math.abs(nozzlePos.y - FC.NOZZLE.y) > 1.5) return;
-    for (var i = 0; i < 16; i++) { var a = i / 16 * Math.PI * 2; G.set(g, Math.round(FC.NOZZLE.x + Math.cos(a) * 8), Math.round(FC.NOZZLE.y + 1 + Math.sin(a) * 8), 'Y'); }
-  }
   // ---- 噴水／落點水花／補水冒水 ----
   function drawSpray(g, T) {
     if (!ptr || !st || st.over) return;
@@ -596,7 +592,6 @@ function inputFrom(ptr) {
     if (screen === 'intro' && it < INTRO.countEnd) { drawPanels(g, T); updateIntroText(); drawTopBar(g); G.paint(cv, g); return; }
     drawScene(g, st, T, winAt && now >= winAt + 700 ? (now - winAt - 700) / 1000 : -1);
     drawSpray(g, T);
-    drawGrabHint(g, T);
     drawJumps(g, now);
     drawSparks(g);
     if (screen === 'start') { G.blit(g, startPanelA, 8, 30); G.blit(g, startPanelB, 20, 91); }
