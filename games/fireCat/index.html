@@ -17,6 +17,7 @@
   #stage { position: relative; width: calc(110 * var(--s)); height: calc(160 * var(--s)); }
   #cv { display: block; width: 100%; height: 100%; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: none; }
   #ui { position: absolute; inset: 0; pointer-events: none; }
+  .px { display: block; image-rendering: crisp-edges; image-rendering: pixelated; width: calc(var(--w) * var(--s)); height: calc(var(--h) * var(--s)); }
   .hidden { display: none !important; }
   #title { position: absolute; left: 0; width: 100%; top: calc(34 * var(--s)); text-align: center; color: #f7fbfc; font-weight: bold;
            font-size: calc(10 * var(--s)); line-height: calc(12 * var(--s)); text-shadow: 0 var(--s) 0 #1d2b3a, var(--s) 0 0 #1d2b3a, calc(-1 * var(--s)) 0 0 #1d2b3a; }
@@ -34,6 +35,16 @@
     box-shadow: inset 0 calc(-2 * var(--s)) 0 #ec9a4e; pointer-events: auto; cursor: pointer;
   }
   #btn:active { transform: translateY(var(--s)); }
+  #result { position: absolute; left: calc(10 * var(--s)); top: calc(24 * var(--s)); width: calc(90 * var(--s)); padding: calc(4 * var(--s));
+            background: #3b8fb0; border: var(--s) solid #1d2b3a; box-shadow: inset 0 calc(-2 * var(--s)) 0 #2a6a86; color: #f7fbfc; font-weight: bold;
+            text-align: center; pointer-events: auto; }
+  #result h2 { margin: 0 0 calc(2 * var(--s)); font-size: calc(6.4 * var(--s)); line-height: calc(8 * var(--s)); text-shadow: 0 var(--s) 0 #1d2b3a; }
+  #result .rrow { display: flex; justify-content: center; align-items: center; gap: calc(2 * var(--s)); margin: calc(2 * var(--s)) 0; font-size: calc(5 * var(--s)); line-height: calc(8 * var(--s)); }
+  #result .rnote { font-size: calc(3.4 * var(--s)); color: #cdeff2; margin: calc(1 * var(--s)) 0; }
+  #result .rbtns { display: flex; gap: calc(2 * var(--s)); margin-top: calc(3 * var(--s)); }
+  #result button { flex: 1; height: calc(11 * var(--s)); border: var(--s) solid #1d2b3a; background: #3f9b4f; color: #f7fbfc; font-weight: bold; font-family: inherit;
+                   font-size: calc(4.4 * var(--s)); padding: 0; cursor: pointer; border-radius: 0; box-shadow: inset 0 calc(-2 * var(--s)) 0 #256b3a; }
+  #result button.alt { background: #f0d37a; color: #1d2b3a; box-shadow: inset 0 calc(-2 * var(--s)) 0 #ec9a4e; }
 </style>
 </head>
 <body>
@@ -44,6 +55,7 @@
     <div id="sub" class="hidden">撲滅大樓的火，救出貓咪和汪汪！</div>
     <div id="diff" class="hidden"><button data-d="easy">簡單</button><button data-d="normal">中等</button><button data-d="hard">高級</button></div>
     <button id="btn" class="hidden">遊玩</button>
+    <div id="result" class="hidden"></div>
   </div>
 </div>
 
@@ -194,7 +206,7 @@ function inputFrom(ptr) {
   var G = PX.G, LW = 110, LH = 160, S = 4;
   var cv = document.getElementById('cv');
   var titleEl = document.getElementById('title'), subEl = document.getElementById('sub');
-  var diffEl = document.getElementById('diff'), btn = document.getElementById('btn');
+  var diffEl = document.getElementById('diff'), btn = document.getElementById('btn'), resultEl = document.getElementById('result');
 
   // ---- 版面常數（邏輯像素）----
   var TRUCK = { x: 2, y: 121 }, CAT = { x: 51, y: 121 }, PUMP = { x: 48, y: 140 };
@@ -203,6 +215,8 @@ function inputFrom(ptr) {
   // ---- 狀態 ----
   var DKEY = 'fireCat.difficulty', MKEY = 'fireCat.muted';
   var screen = 'start', st = null, ptr = null, difficulty = 'normal', muted = false, raf = 0, last = 0, wasLow = false, tickAt = 0, actx = null;
+  var jumps = [], sparks = [], winAt = 0, celebrated = false, finishAt = 0, lastJumpEnd = 0, frameDt = 0;
+  var JUMP_MS = 900, JUMP_TOTAL = 1500;
   try { var sd = localStorage.getItem(DKEY); if (DIFFICULTY[sd]) difficulty = sd; } catch (e) {}
   try { muted = localStorage.getItem(MKEY) === '1'; } catch (e) {}
 
@@ -231,7 +245,7 @@ function inputFrom(ptr) {
   var startPanelA = G.panel(94, 32, 'B', 2, true), startPanelB = G.panel(70, 44, 'B', 2, true);
 
   var spr = { cat: FA.catBack(), dog: FA.dog(), cit: { cat: FA.catCit(), dog: FA.dog() }, bubble: FA.bubble(), hyd: FA.hydrant(), arrow: FA.arrow(), warn: FA.warn() };
-  var homeBtn = G.button(G.iconHome(), 'B', 1, 1, 0);
+  var homeBtn = G.button(G.iconHome(), 'B', 1, 1, 0), sprCheer = FA.catCheer(), sprCushion = FA.cushion();
 
   // ---- 畫圖輔助 ----
   function line(g, pts, c, thick, dash) {
@@ -275,7 +289,7 @@ function inputFrom(ptr) {
   }
 
   // ---- 整個場景（play／start 共用）----
-  function drawScene(g, state, T) {
+  function drawScene(g, state, T, cheer) {
     var i, j, low = isLow(state), flashOn = low && (Math.floor(T * (isEmpty(state) ? 6 : 3)) % 2 === 0);
     for (j = 0; j < FC.ROWS; j++) for (i = 0; i < FC.COLS; i++) drawWindow(g, FC.COLX[i], FC.ROWY[j], state.wins[j * FC.COLS + i], T);
     for (j = 0; j < FC.ROWS; j++) for (i = 0; i < FC.COLS; i++) drawSmoke(g, FC.COLX[i], FC.ROWY[j], state.wins[j * FC.COLS + i], T);
@@ -294,12 +308,46 @@ function inputFrom(ptr) {
     if (low) G.blit(g, spr.arrow, HYD.x + 2, HYD.y - 9 - (Math.floor(T * 4) % 2) * 2);
     // 消防貓（固定背面）＋右肩上方的噴嘴
     G.rect(g, FC.NOZZLE.x - 1, FC.NOZZLE.y + 2, 2, 5, 'Y');
-    G.blit(g, spr.cat, CAT.x, CAT.y);
+    if (cheer >= 0) G.blit(g, sprCheer, CAT.x, CAT.y - 2 - Math.round(Math.abs(Math.sin(cheer * 5)) * 4)); else G.blit(g, spr.cat, CAT.x, CAT.y);
     G.rect(g, FC.NOZZLE.x - 2, FC.NOZZLE.y + 1, 4, 4, 'K'); G.rect(g, FC.NOZZLE.x - 1, FC.NOZZLE.y + 2, 2, 3, 'M');
   }
   function drawTopBar(g) {
     G.blit(g, homeBtn, 1, 1);
     G.blit(g, G.button(G.iconSpeaker(muted), 'B', 1, 1, 0), LW - 17, 1);
+  }
+
+  // ---- 救援動畫：市民從窗口跳到救生墊（不擋遊戲進行）----
+  function addJump(idx, kind, now) {
+    var col = idx % FC.COLS, row = Math.floor(idx / FC.COLS), sp = spr.cit[kind];
+    jumps.push({ kind: kind, t0: now, x0: FC.COLX[col] + 2, y0: FC.ROWY[row] + 1, cx: FC.COLX[col] + 9, x1: FC.COLX[col] + 9 - Math.floor(sp.w / 2), y1: 112 - sp.h + 3 });
+    lastJumpEnd = Math.max(lastJumpEnd, now + JUMP_TOTAL);
+  }
+  function drawJumps(g, now) {
+    jumps = jumps.filter(function (j) { return now - j.t0 < JUMP_TOTAL; });
+    jumps.forEach(function (j) {
+      var dt = now - j.t0, u = Math.min(1, dt / JUMP_MS), sp = spr.cit[j.kind];
+      var squash = dt >= JUMP_MS && dt < JUMP_MS + 250 ? 1 : 0;
+      G.blit(g, sprCushion, j.cx - 10, 111 + squash);
+      var x = j.x0 + (j.x1 - j.x0) * u, y = j.y0 + (j.y1 - j.y0) * u - 12 * 4 * u * (1 - u);
+      G.blit(g, sp, Math.round(x), Math.round(y) + squash);
+    });
+  }
+  // ---- 煙火（共用 shared/fx.js，第 3 級）----
+  function fxDuration(level) { var L = FX_LEVELS[level - 1]; return Math.round((1.7 + L.bursts * 0.35) * 1000); }
+  function celebrate(level) {
+    fxPieces(level, Math.random, LW, LH).forEach(function (p) { sparks.push(p); });
+    for (var i = 0; i < FX_LEVELS[level - 1].notes; i++) tone(ARP[i], i * 0.13, 0.25);
+    return fxDuration(level);
+  }
+  function drawSparks(g) {
+    for (var i = sparks.length - 1; i >= 0; i--) {
+      var p = sparks[i]; p.t += frameDt;
+      if (p.t >= p.life) { sparks.splice(i, 1); continue; }
+      if (p.t < 0) continue;
+      if (!(p.t < p.life - 0.5 || Math.floor(p.t * 10) % 2 === 0)) continue;
+      var pos = fxPos(p, p.t);
+      G.blit(g, p.g, Math.round(pos.x), Math.round(pos.y));
+    }
   }
 
   // ---- 噴水／準星／補水冒水 ----
@@ -343,21 +391,48 @@ function inputFrom(ptr) {
 
   function render(now) {
     var g = copy(bg), T = now / 1000;
-    drawScene(g, st, T);
+    drawScene(g, st, T, winAt && now >= winAt + 700 ? (now - winAt - 700) / 1000 : -1);
     drawSpray(g, T);
+    drawJumps(g, now);
+    drawSparks(g);
     if (screen === 'start') { G.blit(g, startPanelA, 8, 30); G.blit(g, startPanelB, 20, 91); }
     drawTopBar(g);
     G.paint(cv, g);
   }
 
   // ---- 畫面切換 ----
-  function hideAll() { [titleEl, subEl, diffEl, btn].forEach(function (e) { e.classList.add('hidden'); }); }
+  function hideAll() { [titleEl, subEl, diffEl, btn, resultEl].forEach(function (e) { e.classList.add('hidden'); }); }
   function markDiff() { Array.prototype.forEach.call(diffEl.children, function (b) { b.classList.toggle('on', b.getAttribute('data-d') === difficulty); }); }
   function toStart() {
     screen = 'start'; ptr = null; st = createGame(Math.random, difficulty); hideAll();
     [titleEl, subEl, diffEl, btn].forEach(function (e) { e.classList.remove('hidden'); }); markDiff();
   }
-  function startGame() { st = createGame(Math.random, difficulty); screen = 'play'; ptr = null; hideAll(); }
+  function resetRun() { jumps = []; sparks = []; winAt = 0; celebrated = false; finishAt = 0; lastJumpEnd = 0; wasLow = false; }
+  function startGame() { resetRun(); st = createGame(Math.random, difficulty); screen = 'play'; ptr = null; hideAll(); ensureAudio(); }
+
+  // ---- 結算面板（DOM 疊在 canvas 上）----
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function icon(grid) { return G.toCanvas(grid); }
+  function toResult() {
+    screen = 'result'; ptr = null; hideAll();
+    var key = 'fireCat.stars.' + difficulty, best = 0, i;
+    try { best = parseInt(localStorage.getItem(key), 10) || 0; } catch (e) {}
+    if (st.stars > best) { best = st.stars; try { localStorage.setItem(key, String(best)); } catch (e) {} }
+    resultEl.innerHTML = '';
+    resultEl.appendChild(el('h2', '', '滅火成功！'));
+    var stars = el('div', 'rrow');
+    for (i = 0; i < 3; i++) stars.appendChild(icon(i < st.stars ? G.star() : FA.starEmpty()));
+    resultEl.appendChild(stars);
+    [['cat', FA.catCit()], ['dog', FA.dog()]].forEach(function (k) {
+      var r = el('div', 'rrow'); r.appendChild(icon(k[1])); r.appendChild(el('span', '', '× ' + st.rescued[k[0]])); resultEl.appendChild(r);
+    });
+    resultEl.appendChild(el('div', 'rnote', '用時 ' + Math.round(st.time) + ' 秒　最佳 ' + best + ' 顆星'));
+    var btns = el('div', 'rbtns'), again = el('button', 'alt', '再玩一次'), home = el('button', '', '回首頁');
+    again.addEventListener('click', startGame);
+    home.addEventListener('click', function () { location.href = '../index.html'; });
+    btns.appendChild(again); btns.appendChild(home); resultEl.appendChild(btns);
+    resultEl.classList.remove('hidden');
+  }
   diffEl.addEventListener('click', function (e) {
     var d = e.target.getAttribute && e.target.getAttribute('data-d'); if (!d || !DIFFICULTY[d]) return;
     difficulty = d; markDiff(); try { localStorage.setItem(DKEY, d); } catch (err) {}
@@ -372,7 +447,10 @@ function inputFrom(ptr) {
 
   // ---- 迴圈：dt 夾在 MAX_DT 以內（分頁回到前景時不會一次爆發）----
   function onEvents(evs, now) {
-    evs.forEach(function (e) { if (e.type === 'rescue') sfxRescue(); });
+    evs.forEach(function (e) {
+      if (e.type === 'rescue') { sfxRescue(); addJump(e.idx, e.kind, now); }
+      else if (e.type === 'win') { ptr = null; winAt = now; celebrated = false; }
+    });
   }
   function frameSounds(now) {
     if (screen !== 'play' || !st || st.over) { wasLow = false; return; }
@@ -386,6 +464,11 @@ function inputFrom(ptr) {
   function frame(now) {
     var dt = last ? Math.min(FC.MAX_DT, (now - last) / 1000) : 0; last = now;
     if (screen === 'play') { onEvents(step(st, dt, inputFrom(ptr), Math.random), now); frameSounds(now); }
+    frameDt = dt;
+    if (winAt && screen === 'play') {
+      if (!celebrated && now >= winAt + 700) { celebrated = true; finishAt = Math.max(now + celebrate(3) + 200, lastJumpEnd); }
+      if (celebrated && now >= finishAt) toResult();
+    }
     render(now);
     raf = requestAnimationFrame(frame);
   }
