@@ -182,6 +182,9 @@ assert.deepStrictEqual(inputFrom({ mode: 'refill', x: 100, y: 130 }), { spray: f
 assert.deepStrictEqual(inputFrom(null), { spray: false, aim: null, refill: false });
 // 抓住後拖到消防栓上 → 仍是噴水（模式在按下時決定）
 { const p = makePointer({ x: NZ.x, y: NZ.y }, NZ); p.x = 100; p.y = 130; assert.strictEqual(inputFrom(p).spray, true); assert.strictEqual(inputFrom(p).refill, false); }
+// 真實手指座標是小數：槍頭與落點必須是整數（畫格子只認整數）
+{ const p = makePointer({ x: 64.3, y: 116.7 }, NZ); p.x += 10.3; p.y -= 5.6; const n = nozzleFrom(p), a = inputFrom(p).aim;
+  assert.ok(Number.isInteger(n.x) && Number.isInteger(n.y), '槍頭座標要整數'); assert.ok(Number.isInteger(a.x) && Number.isInteger(a.y), '落點座標要整數'); }
 // nozzleStep：飛回待命位置，不過衝
 {
   let cur = { x: 100, y: 148 }, prev = Math.hypot(cur.x - NZ.x, cur.y - NZ.y);
