@@ -1,5 +1,5 @@
 /*
- * art.js — 悠閒農場「美術預覽」用的精靈（預覽階段，可丟棄）
+ * art.js — 悠閒農場美術
  * 沿用 shared/pixel.js 的 16 色色票與格子工具；一般 script，需先載入 pixel.js。
  * 一格地磚 = 16×16 邏輯像素；作物、人物都畫在 16×16 內（含 1 格輪廓）。
  */
@@ -150,8 +150,30 @@ var FM = (function () {
     ]));
   }
 
+
+  // ---- 長按挖除的進度圈（16×16）：沿 12×12 方框邊緣，從上方中間順時針畫 round(progress × 44) 格 ----
+  var RING = (function () {
+    var pts = [], x, y;
+    for (x = 8; x <= 13; x++) pts.push([x, 2]);
+    for (y = 3; y <= 13; y++) pts.push([13, y]);
+    for (x = 12; x >= 2; x--) pts.push([x, 13]);
+    for (y = 12; y >= 2; y--) pts.push([2, y]);
+    for (x = 3; x <= 7; x++) pts.push([x, 2]);
+    return pts;
+  })();
+  function ring(progress) {
+    var g = G.make(T, T), n = Math.round(Math.max(0, Math.min(1, progress)) * RING.length);
+    for (var i = 0; i < n; i++) G.set(g, RING[i][0], RING[i][1], 'W');
+    return n ? G.outline(g, 'K') : g;
+  }
+
+  // ---- 澆水小水滴（8×8）----
+  function drop() {
+    return G.outlined(G.rows(['..BB..', '.BBBB.', 'BBWBBB', 'BBBBBB', '.BBBB.']));
+  }
+
   return {
-    T: T, CROPS: CROPS, ORDER: ORDER,
+    ring: ring, drop: drop, T: T, CROPS: CROPS, ORDER: ORDER,
     grass: grass, soil: soil, crop: crop, silhouette: silhouette,
     farmerFront: farmerFront, farmerBack: farmerBack, farmerSide: farmerSide,
     toolCan: toolCan, toolSeed: toolSeed
