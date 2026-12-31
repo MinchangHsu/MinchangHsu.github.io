@@ -15,14 +15,42 @@
     touch-action: none; overscroll-behavior: none;
   }
   #wrap { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 2); }
-  #stage { position: relative; width: calc(192 * var(--s)); height: calc(128 * var(--s)); border: var(--s) solid var(--pal-K, #1d2b3a); box-sizing: content-box; }
+  #stage { position: relative; width: calc(192 * var(--s)); height: calc(128 * var(--s)); box-shadow: 0 0 0 2px var(--pal-K, #1d2b3a); }
   #cv { display: block; width: 100%; height: 100%; image-rendering: crisp-edges; image-rendering: pixelated; }
   .hidden { display: none !important; }
+  #seedbar { display: flex; gap: 4px; padding: 4px; background: var(--pal-W, #f7fbfc); border: 2px solid var(--pal-K, #1d2b3a); }
+  .seed { position: relative; width: 36px; height: 36px; padding: 0; border: 2px solid transparent; background: none; cursor: pointer; border-radius: 0; }
+  .seed canvas { width: 32px; height: 32px; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+  .seed.on { border-color: var(--pal-R, #e2725b); background: var(--pal-Y, #f0d37a); }
+  .seed i { position: absolute; right: 1px; bottom: 0; font: bold 10px/10px system-ui, sans-serif; color: var(--pal-K, #1d2b3a); font-style: normal; }
+  #toolbar { display: flex; gap: 6px; }
+  .tbtn { min-width: 48px; height: 40px; padding: 0 10px; border: 2px solid var(--pal-K, #1d2b3a); background: var(--pal-B, #3b8fb0); color: var(--pal-W, #f7fbfc);
+          font: bold 15px/36px "PingFang TC", "Noto Sans TC", system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; border-radius: 0;
+          box-shadow: inset 0 -3px 0 rgba(0,0,0,.25); }
+  .tbtn:active { transform: translateY(2px); }
+  #touch { display: none; }
+  @media (pointer: coarse) {
+    #touch { display: block; position: fixed; left: 0; right: 0; bottom: 0; height: 0; pointer-events: none; }
+    #pad { position: fixed; left: 8px; bottom: 8px; width: 144px; height: 144px; display: grid; grid-template: repeat(3, 48px) / repeat(3, 48px); pointer-events: auto; }
+    #pad button { border: 2px solid var(--pal-K, #1d2b3a); background: var(--pal-W, #f7fbfc); font-size: 18px; border-radius: 0; padding: 0; color: var(--pal-K, #1d2b3a); }
+    #pad button.on, #btnAct.on { background: var(--pal-Y, #f0d37a); }
+    #pad [data-k=up] { grid-area: 1 / 2; } #pad [data-k=left] { grid-area: 2 / 1; } #pad [data-k=right] { grid-area: 2 / 3; } #pad [data-k=down] { grid-area: 3 / 2; }
+    #btnAct { position: fixed; right: 12px; bottom: 28px; width: 84px; height: 84px; border: 3px solid var(--pal-K, #1d2b3a); border-radius: 50%; background: var(--pal-R, #e2725b);
+              color: var(--pal-W, #f7fbfc); font: bold 18px/1 "PingFang TC", "Noto Sans TC", system-ui, sans-serif; pointer-events: auto; }
+  }
 </style>
 </head>
 <body>
 <div id="wrap">
   <div id="stage"><canvas id="cv" width="192" height="128"></canvas></div>
+  <div id="seedbar"></div>
+  <div id="toolbar">
+    <a id="btnHome" class="tbtn" href="../index.html">首頁</a>
+  </div>
+</div>
+<div id="touch">
+  <div id="pad"><button data-k="up">▲</button><button data-k="left">◀</button><button data-k="right">▶</button><button data-k="down">▼</button></div>
+  <button id="btnAct">動作</button>
 </div>
 <script src="../shared/pixel.js"></script>
 <script src="../shared/audio.js"></script>
@@ -228,9 +256,11 @@ function saveGame(storage, farm, player) {
   function paused() { return game.viewMode; }
 
   // ---- 縮放 ----
+  // 寬度夠就用整數倍；窄螢幕（手機直式）降為 0.5 倍數，才放得下整片田
   function resize() {
-    var coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
-    PX.pickScale(2, W + 8, H + (coarse ? 100 : 48));
+    var s = Math.min(window.innerWidth / W, (window.innerHeight - 120) / H);
+    s = s >= 2 ? Math.floor(s) : Math.max(1, Math.floor(s * 2) / 2);
+    document.documentElement.style.setProperty('--s', s + 'px');
   }
   window.addEventListener('resize', resize); resize();
 
@@ -258,8 +288,37 @@ function saveGame(storage, farm, player) {
     if (typeof onResult === 'function') onResult(r, idx);
     persist();
   }
-  var onResult = null;
+  var onResult = null, onSeedChange = null;
   window.handleAction = handleAction;
+
+  // ---- 種子列 ----
+  var seedbar = document.getElementById('seedbar'), seedBtns = {};
+  ORDER.forEach(function (id, i) {
+    var b = document.createElement('button');
+    b.className = 'seed'; b.title = CROPS[id].name; b.setAttribute('aria-label', CROPS[id].name);
+    b.appendChild(G.toCanvas(FM.crop(id, 3)));
+    var n = document.createElement('i'); n.textContent = i + 1; b.appendChild(n);
+    b.addEventListener('click', function () { selectSeed(game.farm, id); refreshSeeds(); persist(); });
+    seedbar.appendChild(b); seedBtns[id] = b;
+  });
+  function refreshSeeds() { ORDER.forEach(function (id) { seedBtns[id].classList.toggle('on', game.farm.seed === id); }); }
+  onSeedChange = refreshSeeds;
+  refreshSeeds();
+
+  // ---- 虛擬按鍵（只認各自按鈕上的第一根手指；方向與動作各一指可同時）----
+  function bindHold(el, key) {
+    var pid = null;
+    function off(e) { if (pid !== null && e.pointerId !== pid) return; pid = null; touch[key] = false; el.classList.remove('on'); }
+    el.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); if (pid !== null) return;
+      pid = e.pointerId; touch[key] = true; el.classList.add('on');
+      try { el.setPointerCapture(pid); } catch (x) {}
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) { el.addEventListener(t, off); });
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  [].forEach.call(document.querySelectorAll('#pad button'), function (b) { bindHold(b, b.getAttribute('data-k')); });
+  bindHold(document.getElementById('btnAct'), 'act');
 
   // ---- 繪製 ----
   function draw(g, x, y) { ctx.drawImage(g, Math.round(x), Math.round(y)); }
@@ -319,7 +378,6 @@ function saveGame(storage, farm, player) {
       persist();
     }
   });
-  var onSeedChange = null;
   window.addEventListener('keyup', function (e) { var k = KEYMAP[e.key]; if (k) kb[k] = false; });
   window.addEventListener('blur', function () { for (var k in kb) kb[k] = false; });
 
