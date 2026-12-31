@@ -6,8 +6,8 @@ const assert = require('node:assert');
 const html = fs.readFileSync(path.join(__dirname, '../games/farm/index.html'), 'utf8');
 const m = html.match(/<script id="logic">([\s\S]*?)<\/script>/);
 assert.ok(m, 'missing <script id="logic">');
-const L = new Function(m[1] + '\nreturn { FARM, CROPS, ORDER, createFarm, plotIndex, plotCell, stageOf, act, dig, selectSeed, collectedCount };')();
-const { FARM, CROPS, ORDER, createFarm, plotIndex, plotCell, stageOf, act, dig, selectSeed, collectedCount } = L;
+const L = new Function(m[1] + '\nreturn { FARM, CROPS, ORDER, createFarm, plotIndex, plotCell, stageOf, act, dig, selectSeed, collectedCount, createPlayer, canStand, walk, frontPlot, overlapsTile, createHold, holdStep, holdProgress };')();
+const { FARM, CROPS, ORDER, createFarm, plotIndex, plotCell, stageOf, act, dig, selectSeed, collectedCount, createPlayer, canStand, walk, frontPlot, overlapsTile, createHold, holdStep, holdProgress } = L;
 
 const NOW = 1000000;
 
@@ -109,6 +109,83 @@ assert.deepStrictEqual(plotCell(0), { col: 1, row: 1 });
   assert.strictEqual(f.seed, 'corn');
   f.collection = { carrot: 3, corn: 0, apple: 1 };
   assert.strictEqual(collectedCount(f), 2);
+}
+
+// walk / collision
+const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, (msg || '') + ' got ' + a + ' want ' + b);
+{
+  const f = createFarm(), p = createPlayer();
+  assert.deepStrictEqual(p, { x: 96, y: 124, dir: 'up' });
+  for (let i = 0; i < 20; i++) walk(f, p, 0, -1, 0.05);
+  near(p.y, 76, 1, 'walk up 1s');
+  assert.strictEqual(p.dir, 'up');
+  for (let i = 0; i < 400; i++) walk(f, p, -1, -1, 0.05);
+  assert.ok(p.x >= 4 - 1e-9 && p.y >= 5 - 1e-9, 'stays in bounds ' + p.x + ',' + p.y);
+  for (let i = 0; i < 800; i++) walk(f, p, 1, 1, 0.05);
+  assert.ok(p.x <= 188 + 1e-9 && p.y <= 128 + 1e-9, 'stays in bounds ' + p.x + ',' + p.y);
+  assert.strictEqual(p.dir, 'right', 'dx wins over dy for facing');
+}
+{
+  const f = createFarm(); selectSeed(f, 'apple');
+  f.plots[plotIndex(5, 3)] = { crop: 'apple', wateredAt: null, cycle: 'first' };
+  const p = { x: 40, y: 56, dir: 'right' };
+  for (let i = 0; i < 100; i++) walk(f, p, 1, 0, 0.05);
+  assert.ok(p.x + 4 <= 5 * 16 + 1e-9, 'blocked by tree, x=' + p.x);
+  assert.ok(p.x > 70, 'reaches the tree');
+  const q = { x: 75, y: 56, dir: 'right' };
+  walk(f, q, 1, 0, 5);
+  assert.ok(q.x + 4 <= 80 + 1e-9, 'huge dt does not tunnel');
+  assert.strictEqual(canStand(f, 88, 56), false);
+  assert.strictEqual(canStand(f, 88, 70), true);
+  // veg does not block
+  const g = createFarm();
+  g.plots[plotIndex(5, 3)] = { crop: 'carrot', wateredAt: null, cycle: 'first' };
+  const r = { x: 40, y: 56, dir: 'right' };
+  for (let i = 0; i < 100; i++) walk(g, r, 1, 0, 0.05);
+  assert.ok(r.x > 100, 'walks through veg, x=' + r.x);
+}
+{
+  const f = createFarm(), p = { x: 96, y: 100, dir: 'up' };
+  const q = { x: 96, y: 100, dir: 'up' };
+  walk(f, p, 0, -1, 0.05); walk(f, q, 1, -1, 0.05);
+  near(100 - p.y, 2.4, 1e-9, 'straight step');
+  near(q.x - 96, 2.4 / Math.SQRT2, 1e-9, 'diag x'); near(100 - q.y, 2.4 / Math.SQRT2, 1e-9, 'diag y');
+  const z = { x: 96, y: 100, dir: 'left' };
+  walk(f, z, 0, 0, 0.05);
+  assert.deepStrictEqual(z, { x: 96, y: 100, dir: 'left' }, 'no input = no change');
+}
+
+// frontPlot / overlapsTile
+{
+  assert.strictEqual(frontPlot({ x: 4 * 16 + 8, y: 3 * 16 + 8, dir: 'right' }), plotIndex(5, 3));
+  assert.strictEqual(frontPlot({ x: 4 * 16 + 8, y: 3 * 16 + 8, dir: 'up' }), plotIndex(4, 2));
+  assert.strictEqual(frontPlot({ x: 4 * 16 + 8, y: 3 * 16 + 8, dir: 'down' }), plotIndex(4, 4));
+  assert.strictEqual(frontPlot({ x: 4 * 16 + 8, y: 3 * 16 + 8, dir: 'left' }), plotIndex(3, 3));
+  assert.strictEqual(frontPlot({ x: 1 * 16 + 8, y: 1 * 16 + 8, dir: 'up' }), -1);
+  assert.strictEqual(frontPlot({ x: 96, y: 124, dir: 'up' }), plotIndex(6, 6));
+  assert.strictEqual(overlapsTile({ x: 88, y: 60 }, 5, 3), true);
+  assert.strictEqual(overlapsTile({ x: 88, y: 70 }, 5, 3), false);
+  assert.strictEqual(overlapsTile({ x: 88, y: 69 }, 5, 3), false, 'edge touching is not overlap');
+  assert.strictEqual(overlapsTile({ x: 76, y: 56 }, 5, 3), false, 'right edge touching');
+}
+
+// hold
+{
+  const h = createHold(), out = [];
+  [true, true, true, false].forEach(d => out.push(holdStep(h, d, 0.1)));
+  assert.deepStrictEqual(out, [null, null, null, 'tap']);
+  const h2 = createHold(), o2 = [];
+  for (let i = 0; i < 3; i++) holdStep(h2, true, 0.1);
+  near(holdProgress(h2), 0.5, 0.01, 'progress at 0.3s');
+  const h3 = createHold(), o3 = [];
+  for (let i = 0; i < 7; i++) o3.push(holdStep(h3, true, 0.1));
+  assert.deepStrictEqual(o3, [null, null, null, null, null, 'dig', null]);
+  assert.strictEqual(holdProgress(h3), 0, 'no progress after fired');
+  assert.strictEqual(holdStep(h3, false, 0.1), null, 'release after dig is not a tap');
+  assert.strictEqual(holdStep(h3, false, 0.1), null);
+  assert.strictEqual(holdProgress(h3), 0);
+  assert.strictEqual(holdStep(h3, true, 0.1), null);
+  assert.strictEqual(holdStep(h3, false, 0.1), 'tap', 'next press is fresh');
 }
 
 console.log('farm-logic: ok');

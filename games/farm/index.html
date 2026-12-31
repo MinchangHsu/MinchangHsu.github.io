@@ -83,6 +83,60 @@ function collectedCount(farm) {
   for (k in farm.collection) if (farm.collection[k] > 0) n++;
   return n;
 }
+// ===== 小人走動與碰撞 =====
+// x,y = 腳底中心（邏輯像素）；身體框 x±4、y-5..y；果樹擋路，蔬果可踩過；畫面邊緣為牆
+var BODY = { hw: 4, h: 5 };
+function createPlayer() { return { x: 96, y: 124, dir: 'up' }; }
+
+function canStand(farm, x, y) {
+  var W = FARM.COLS * FARM.T, H = FARM.ROWS * FARM.T, T = FARM.T, E = 1e-9;
+  if (x - BODY.hw < 0 || x + BODY.hw > W || y - BODY.h < 0 || y > H) return false;
+  var c0 = Math.floor((x - BODY.hw) / T), c1 = Math.floor((x + BODY.hw - E) / T);
+  var r0 = Math.floor((y - BODY.h) / T), r1 = Math.floor((y - E) / T), c, r, idx;
+  for (r = r0; r <= r1; r++) for (c = c0; c <= c1; c++) {
+    idx = plotIndex(c, r);
+    if (idx >= 0 && farm.plots[idx] !== null && CROPS[farm.plots[idx].crop].kind === 'tree') return false;
+  }
+  return true;
+}
+
+// 每幀走動；dt 夾在 MAX_DT（分頁切到背景回來時不會穿牆穿樹）；兩軸分開移動，被擋的軸不動
+function walk(farm, p, dx, dy, dt) {
+  if (dx === 0 && dy === 0) return;
+  dt = Math.min(dt, FARM.MAX_DT);
+  var step = FARM.SPEED * dt * (dx !== 0 && dy !== 0 ? Math.SQRT1_2 : 1);
+  p.dir = dx !== 0 ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+  if (dx !== 0 && canStand(farm, p.x + dx * step, p.y)) p.x += dx * step;
+  if (dy !== 0 && canStand(farm, p.x, p.y + dy * step)) p.y += dy * step;
+}
+
+// 面前那一格：腳所在格往面向方向一格；不在田內回 -1
+var DIRV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+function frontPlot(p) {
+  var v = DIRV[p.dir] || DIRV.up;
+  return plotIndex(Math.floor(p.x / FARM.T) + v[0], Math.floor((p.y - 1) / FARM.T) + v[1]);
+}
+
+// 小人身體框與某格嚴格相交（貼邊不算）
+function overlapsTile(p, col, row) {
+  var T = FARM.T;
+  return p.x - BODY.hw < (col + 1) * T && p.x + BODY.hw > col * T && p.y - BODY.h < (row + 1) * T && p.y > row * T;
+}
+
+// ===== 長按判定 =====
+// holdStep 每幀呼叫：未滿 HOLD_SEC 就放開回 'tap'；按滿回一次 'dig'（之後放開不再回 'tap'）
+function createHold() { return { down: false, t: 0, fired: false }; }
+function holdStep(h, down, dt) {
+  if (down) {
+    if (!h.down) { h.down = true; h.t = 0; h.fired = false; }
+    h.t += dt;
+    if (!h.fired && h.t >= FARM.HOLD_SEC - 1e-9) { h.fired = true; return 'dig'; }
+    return null;
+  }
+  if (h.down) { h.down = false; if (!h.fired) return 'tap'; }
+  return null;
+}
+function holdProgress(h) { return h.down && !h.fired ? Math.min(1, h.t / FARM.HOLD_SEC) : 0; }
 </script>
 </body>
 </html>
