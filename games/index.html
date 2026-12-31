@@ -76,6 +76,11 @@
     <canvas class="px icon" data-icon="fireCat"></canvas>
     <span class="title"><ruby>貓<rt>ㄇㄠ</rt></ruby><ruby>咪<rt>ㄇㄧ</rt></ruby><ruby>消<rt>ㄒㄧㄠ</rt></ruby><ruby>防<rt>ㄈㄤˊ</rt></ruby><ruby>員<rt>ㄩㄢˊ</rt></ruby></span>
   </a>
+  <!-- 悠閒農場 -->
+  <a class="card" href="farm/index.html">
+    <canvas class="px icon" data-icon="farm"></canvas>
+    <span class="title"><ruby>悠<rt>ㄧㄡ</rt></ruby><ruby>閒<rt>ㄒㄧㄢˊ</rt></ruby><ruby>農<rt>ㄋㄨㄥˊ</rt></ruby><ruby>場<rt>ㄔㄤˇ</rt></ruby></span>
+  </a>
   <!-- ★ 新增遊戲：複製上面整個 <a class="card"> 區塊貼在這裡，改 href、標題；圖示在下方 ICONS 加一個函式，再把 data-icon 指到它 -->
 </div>
 </div>
@@ -127,6 +132,15 @@
       G.blit(g, PX.G.outlined(PX.G.rows(['..R..', '.RRR.', 'RROOR', 'ROYYO', 'RRYYR'])), 22, 9);   // 窗裡的火
       G.rect(g, 36, 17, 5, 3, 'R'); G.set(g, 38, 16, 'W');                                          // 消防栓
       [[33, 16], [31, 14], [29, 13], [27, 12]].forEach(function (p) { G.rect(g, p[0], p[1], 2, 2, 'C'); G.set(g, p[0], p[1], 'W'); });   // 水柱
+      return g;
+    },
+    farm: function () {
+      var g = G.panel(44, 26, 'A', 0, false);
+      G.rect(g, 1, 18, 42, 7, 'E');
+      for (var y = 20; y < 25; y += 2) G.rect(g, 1, y, 42, 1, 'T');                    // 田畦
+      G.blit(g, G.outlined(G.rows(['..GGGGGG..', '.GGRGGDGG.', 'GGGGGRGGGG', 'GGDGGGGRGG', '.GGGRGGGG.', '..GGGGGG..', '....TT....', '....TT....'])), 4, 9);   // 結果的蘋果樹
+      G.blit(g, G.outlined(G.rows(['.G.D.G.', 'GDGDGDG', '.GDGDG.', '..OOO..', '...O...'])), 26, 13);   // 紅蘿蔔
+      G.blit(g, G.outlined(G.rows(['..G..', '.GGG.', 'G.G.G', '..G..'])), 36, 14);      // 小苗
       return g;
     },
     fishing: function () {
