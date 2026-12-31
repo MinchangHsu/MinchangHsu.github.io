@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>悠閒農場</title>
+</head>
+<body>
+<script id="logic">
+// ===== 遊戲邏輯（純函式，不碰 DOM）=====
+// 規則：10×6 共 60 格田；播種 → 澆水一次 → 依真實時間長大 → 收成。
+// 蔬果收成後田格清空；果樹收成後退回階段 2、自動重新結果。沒有失敗狀態。
+var FARM = { COLS: 12, ROWS: 8, T: 16, FIELD: { c0: 1, r0: 1, cols: 10, rows: 6 }, HOLD_SEC: 0.6, MAX_DT: 0.05, SPEED: 48 };
+// grow / regrow 為總生長秒數（暫定值，試玩後調整）
+var CROPS = {
+  carrot:     { name: '紅蘿蔔', kind: 'veg',  grow: 60 },
+  tomato:     { name: '番茄',   kind: 'veg',  grow: 120 },
+  corn:       { name: '玉米',   kind: 'veg',  grow: 150 },
+  radish:     { name: '白蘿蔔', kind: 'veg',  grow: 60 },
+  strawberry: { name: '草莓',   kind: 'veg',  grow: 90 },
+  apple:      { name: '蘋果',   kind: 'tree', grow: 240, regrow: 120 },
+  orange:     { name: '橘子',   kind: 'tree', grow: 300, regrow: 120 },
+  cherry:     { name: '櫻桃',   kind: 'tree', grow: 360, regrow: 120 }
+};
+var ORDER = ['carrot', 'tomato', 'corn', 'radish', 'strawberry', 'apple', 'orange', 'cherry'];
+
+function createFarm() {
+  var plots = [], i;
+  for (i = 0; i < FARM.FIELD.cols * FARM.FIELD.rows; i++) plots.push(null);
+  return { plots: plots, collection: {}, seed: 'carrot' };
+}
+
+// 田格座標 ↔ 索引；田外回 -1
+function plotIndex(col, row) {
+  var F = FARM.FIELD;
+  if (col < F.c0 || col >= F.c0 + F.cols || row < F.r0 || row >= F.r0 + F.rows) return -1;
+  return (row - F.r0) * F.cols + (col - F.c0);
+}
+function plotCell(idx) {
+  var F = FARM.FIELD;
+  return { col: F.c0 + idx % F.cols, row: F.r0 + Math.floor(idx / F.cols) };
+}
+
+// 階段 0 種子／1 發芽／2 長大／3 成熟；系統時間往回調時時間差不小於 0
+function stageOf(plot, now) {
+  if (plot.wateredAt === null) return 0;
+  var c = CROPS[plot.crop], el = Math.max(0, now - plot.wateredAt) / 1000;
+  if (plot.cycle === 'regrow') return el >= c.regrow ? 3 : 2;
+  var u = el / c.grow;
+  return u >= 1 ? 3 : u >= 2 / 3 ? 2 : u >= 1 / 3 ? 1 : 0;
+}
+
+// 短按動作；blocked = 面前格被小人身體壓住（此時不能種會擋路的果樹）
+function act(farm, idx, now, blocked) {
+  if (idx < 0 || idx >= farm.plots.length) return { type: 'none' };
+  var p = farm.plots[idx];
+  if (p === null) {
+    if (blocked && CROPS[farm.seed].kind === 'tree') return { type: 'blocked' };
+    farm.plots[idx] = { crop: farm.seed, wateredAt: null, cycle: 'first' };
+    return { type: 'plant', crop: farm.seed };
+  }
+  if (p.wateredAt === null) { p.wateredAt = now; return { type: 'water', crop: p.crop }; }
+  if (stageOf(p, now) < 3) return { type: 'wait', crop: p.crop };
+  var c = CROPS[p.crop], first = !farm.collection[p.crop];
+  farm.collection[p.crop] = (farm.collection[p.crop] || 0) + 1;
+  if (c.kind === 'tree') { p.cycle = 'regrow'; p.wateredAt = now; } else farm.plots[idx] = null;
+  return { type: 'harvest', crop: p.crop, isNew: first };
+}
+
+// 長按：挖掉任何階段的作物，不算收成
+function dig(farm, idx) {
+  if (idx < 0 || idx >= farm.plots.length || farm.plots[idx] === null) return { type: 'none' };
+  var crop = farm.plots[idx].crop;
+  farm.plots[idx] = null;
+  return { type: 'dig', crop: crop };
+}
+
+function selectSeed(farm, id) {
+  if (typeof id !== 'string' || !Object.prototype.hasOwnProperty.call(CROPS, id)) return false;
+  farm.seed = id; return true;
+}
+function collectedCount(farm) {
+  var n = 0, k;
+  for (k in farm.collection) if (farm.collection[k] > 0) n++;
+  return n;
+}
+</script>
+</body>
+</html>
