@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<!-- 悠閒農場美術預覽頁（預覽階段，可丟棄；定案後移除，圖案留在 art.js） -->
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>農場美術預覽</title>
+<style>
+  :root { --s: 4px; }
+  body { margin: 0; padding: 16px; background: var(--pal-A, #cdeff2); color: var(--pal-K, #1d2b3a);
+         font-family: "PingFang TC", "Noto Sans TC", system-ui, sans-serif; }
+  h2 { margin: 24px 0 8px; font-size: 18px; }
+  .px { display: block; image-rendering: pixelated; image-rendering: crisp-edges;
+        width: calc(var(--w) * var(--s)); height: calc(var(--h) * var(--s)); }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+  .cell { text-align: center; font-size: 12px; background: var(--pal-W, #fff); border: 2px solid var(--pal-K, #000); padding: 6px; }
+  .cell .px { margin: 0 auto 4px; }
+</style>
+</head>
+<body>
+<h1>悠閒農場 · 美術預覽</h1>
+<script src="../shared/pixel.js"></script>
+<script src="art.js"></script>
+<script>
+(function () {
+  var G = PX.G, T = FM.T;
+  function cell(g, label, parent) {
+    var d = document.createElement('div'); d.className = 'cell';
+    d.appendChild(G.toCanvas(g));
+    var s = document.createElement('div'); s.textContent = label; d.appendChild(s);
+    parent.appendChild(d);
+  }
+  function section(title) {
+    var h = document.createElement('h2'); h.textContent = title; document.body.appendChild(h);
+    var r = document.createElement('div'); r.className = 'row'; document.body.appendChild(r); return r;
+  }
+
+  // 1. 田地畫面（12×8 格，小人站在田裡）
+  var cols = 12, rows = 8, field = G.make(cols * T, rows * T);
+  var plan = [
+    'GGGGGGGGGGGG',
+    'G..........G',
+    'G.CCTTRRSS.G',
+    'G.CCTTRRSS.G',
+    'G.AAOOPP..FG',
+    'G.AAOOPP..FG',
+    'G..........G',
+    'GGGGGGGGGGGG'
+  ];
+  var ids = { C: 'carrot', T: 'tomato', R: 'corn', S: 'radish', A: 'apple', O: 'orange', P: 'cherry', F: 'strawberry' };
+  for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) {
+    var ch = plan[y].charAt(x), base;
+    if (ch === 'G') base = FM.grass(y * 13 + x);
+    else base = FM.soil((x + y) % 3 === 0);
+    G.blit(field, base, x * T, y * T);
+  }
+  var stagePick = { C: 3, T: 2, R: 3, S: 1, A: 3, O: 2, P: 1, F: 3 };
+  for (y = 0; y < rows; y++) for (x = 0; x < cols; x++) {
+    var c2 = plan[y].charAt(x);
+    if (ids[c2]) G.blit(field, FM.crop(ids[c2], stagePick[c2]), x * T, y * T);
+  }
+  G.blit(field, FM.farmerFront(), 5 * T, 6 * T - 2);
+  document.body.appendChild(Object.assign(document.createElement('h2'), { textContent: '田地畫面（俯視 3/4，一格 16×16）' }));
+  document.body.appendChild(G.toCanvas(field));
+
+  // 2. 作物各階段
+  var r2 = section('作物成長階段（種子 → 發芽 → 長大 → 成熟）');
+  FM.ORDER.forEach(function (id) {
+    var wrap = document.createElement('div'); wrap.className = 'cell';
+    var line = document.createElement('div'); line.style.display = 'flex'; line.style.gap = '4px';
+    for (var s = 0; s < 4; s++) {
+      var bg = G.make(T, T); G.blit(bg, FM.soil(false), 0, 0); G.blit(bg, FM.crop(id, s), 0, 0);
+      line.appendChild(G.toCanvas(bg));
+    }
+    wrap.appendChild(line);
+    var l = document.createElement('div'); l.textContent = FM.CROPS[id].name; wrap.appendChild(l);
+    r2.appendChild(wrap);
+  });
+
+  // 3. 小人
+  var r3 = section('小人（正面、背面、側面朝右、側面朝左）');
+  cell(FM.farmerFront(), '正面', r3); cell(FM.farmerBack(), '背面', r3);
+  cell(FM.farmerSide(), '朝右', r3); cell(G.flipX(FM.farmerSide()), '朝左', r3);
+
+  // 4. 地磚與工具
+  var r4 = section('地磚與工具');
+  cell(FM.grass(3), '草地', r4); cell(FM.soil(false), '田土', r4); cell(FM.soil(true), '澆過水', r4);
+  cell(FM.toolCan(), '水壺', r4); cell(FM.toolSeed(), '種子袋', r4);
+
+  // 5. 收藏庫
+  var r5 = section('收藏庫（收成過的亮起來，沒收成的剪影）');
+  var got = { carrot: 12, apple: 5, tomato: 3 };
+  FM.ORDER.forEach(function (id) {
+    var g = FM.crop(id, 3), have = got[id];
+    var panel = G.panel(T + 8, T + 8, have ? 'W' : 'A', 0, false);
+    G.blit(panel, have ? g : FM.silhouette(g, 'M'), 4, 4);
+    cell(panel, have ? FM.CROPS[id].name + ' ×' + have : '？？？', r5);
+  });
+})();
+</script>
+</body>
+</html>
