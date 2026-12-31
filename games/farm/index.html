@@ -29,6 +29,18 @@
           box-shadow: inset 0 -3px 0 rgba(0,0,0,.25); }
   .tbtn:active { transform: translateY(2px); }
   #touch { display: none; }
+  #toast { position: absolute; left: 0; right: 0; top: calc(10 * var(--s)); text-align: center; pointer-events: none; color: var(--pal-W, #f7fbfc); font-weight: bold;
+           font-size: max(14px, calc(6 * var(--s))); text-shadow: 0 2px 0 #1d2b3a, 2px 0 0 #1d2b3a, -2px 0 0 #1d2b3a, 0 -2px 0 #1d2b3a; }
+  #viewinfo { max-width: 92vw; text-align: center; font-size: 14px; line-height: 22px; font-weight: bold; color: var(--pal-K, #1d2b3a); }
+  #book { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(29, 43, 58, .6); }
+  #book .panel { width: min(92vw, 440px); max-height: 92dvh; overflow: auto; background: var(--pal-W, #f7fbfc); border: 3px solid var(--pal-K, #1d2b3a); padding: 12px; }
+  #book h2 { margin: 0 0 10px; font-size: 20px; display: flex; justify-content: space-between; align-items: baseline; color: var(--pal-K, #1d2b3a); }
+  #book h2 small { font-size: 14px; }
+  #bookGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  #bookGrid .cell { background: var(--pal-A, #cdeff2); border: 2px solid var(--pal-K, #1d2b3a); text-align: center; padding: 6px 2px; font-size: 13px; line-height: 18px; color: var(--pal-K, #1d2b3a); }
+  #bookGrid canvas { width: 48px; height: 48px; margin: 0 auto 2px; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  #bookGrid .cell.locked { background: #e4e9ed; color: #6b7a88; }
+  #book .close { margin-top: 12px; width: 100%; }
   @media (pointer: coarse) {
     #touch { display: block; position: fixed; left: 0; right: 0; bottom: 0; height: 0; pointer-events: none; }
     #pad { position: fixed; left: 8px; bottom: 8px; width: 144px; height: 144px; display: grid; grid-template: repeat(3, 48px) / repeat(3, 48px); pointer-events: auto; }
@@ -42,12 +54,20 @@
 </head>
 <body>
 <div id="wrap">
-  <div id="stage"><canvas id="cv" width="192" height="128"></canvas></div>
+  <div id="stage"><canvas id="cv" width="192" height="128"></canvas><div id="toast" class="hidden"></div></div>
+  <div id="viewinfo" class="hidden"></div>
   <div id="seedbar"></div>
   <div id="toolbar">
+    <button id="btnView" class="tbtn">看田</button>
+    <button id="btnBook" class="tbtn">收藏庫</button>
     <a id="btnHome" class="tbtn" href="../index.html">首頁</a>
   </div>
 </div>
+<div id="book" class="hidden"><div class="panel">
+  <h2><span>收藏庫</span><small id="bookCount"></small></h2>
+  <div id="bookGrid"></div>
+  <button id="bookClose" class="tbtn close">關閉</button>
+</div></div>
 <div id="touch">
   <div id="pad"><button data-k="up">▲</button><button data-k="left">◀</button><button data-k="right">▶</button><button data-k="down">▼</button></div>
   <button id="btnAct">動作</button>
@@ -253,7 +273,8 @@ function saveGame(storage, farm, player) {
   // ---- 輸入狀態（鍵盤與觸控共用，Task 6 的虛擬按鍵寫入 touch）----
   var kb = { left: false, right: false, up: false, down: false, act: false };
   var touch = { left: false, right: false, up: false, down: false, act: false };
-  function paused() { return game.viewMode; }
+  var bookOpen = false;
+  function paused() { return game.viewMode || bookOpen; }
 
   // ---- 縮放 ----
   // 寬度夠就用整數倍；窄螢幕（手機直式）降為 0.5 倍數，才放得下整片田
@@ -320,6 +341,57 @@ function saveGame(storage, farm, player) {
   [].forEach.call(document.querySelectorAll('#pad button'), function (b) { bindHold(b, b.getAttribute('data-k')); });
   bindHold(document.getElementById('btnAct'), 'act');
 
+  // ---- 收成動畫與提示 ----
+  var flies = [], toastTimer = null, toastEl = document.getElementById('toast');
+  function showToast(text) {
+    toastEl.textContent = text; toastEl.classList.remove('hidden');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.classList.add('hidden'); }, 1500);
+  }
+  onResult = function (r, idx) {
+    if (r.type !== 'harvest') return;
+    var c = plotCell(idx);
+    flies.push({ crop: r.crop, x0: c.col * T, y0: c.row * T, t0: Date.now() });
+    if (r.isNew) showToast('新收藏！' + CROPS[r.crop].name);
+  };
+
+  // ---- 收藏庫 ----
+  var bookEl = document.getElementById('book'), gridEl = document.getElementById('bookGrid');
+  function openBook() {
+    gridEl.innerHTML = '';
+    ORDER.forEach(function (id) {
+      var n = game.farm.collection[id] || 0, cell = document.createElement('div'), g = FM.crop(id, 3);
+      cell.className = 'cell' + (n ? '' : ' locked');
+      cell.appendChild(G.toCanvas(n ? g : FM.silhouette(g, 'M')));
+      var label = document.createElement('div'); label.textContent = n ? CROPS[id].name : '？？？'; cell.appendChild(label);
+      if (n) { var cnt = document.createElement('div'); cnt.textContent = '×' + n; cell.appendChild(cnt); }
+      gridEl.appendChild(cell);
+    });
+    document.getElementById('bookCount').textContent = '已收集 ' + collectedCount(game.farm) + '／' + ORDER.length;
+    bookOpen = true; bookEl.classList.remove('hidden');
+  }
+  function closeBook() { bookOpen = false; bookEl.classList.add('hidden'); }
+  document.getElementById('btnBook').addEventListener('click', openBook);
+  document.getElementById('bookClose').addEventListener('click', closeBook);
+  bookEl.addEventListener('click', function (e) { if (e.target === bookEl) closeBook(); });
+
+  // ---- 觀看模式 ----
+  var viewInfo = document.getElementById('viewinfo'), viewSince = 0;
+  var hideInView = ['seedbar', 'toolbar', 'touch'].map(function (id) { return document.getElementById(id); });
+  function setViewMode(on) {
+    game.viewMode = on; viewSince = Date.now();
+    hideInView.forEach(function (el) { el.classList.toggle('hidden', on); });
+    viewInfo.classList.toggle('hidden', !on);
+    if (on) {
+      var cnt = {}, total = 0;
+      game.farm.plots.forEach(function (p) { if (p) { total++; cnt[p.crop] = (cnt[p.crop] || 0) + 1; } });
+      var parts = ORDER.filter(function (id) { return cnt[id]; }).map(function (id) { return CROPS[id].name + '×' + cnt[id]; });
+      viewInfo.textContent = '種了 ' + total + '／' + game.farm.plots.length + ' 格' + (parts.length ? '：' + parts.join('、') : '') + '　（按任意鍵或點一下離開）';
+    }
+    for (var k in kb) kb[k] = false; for (k in touch) touch[k] = false;
+  }
+  document.getElementById('btnView').addEventListener('click', function () { setViewMode(true); });
+  document.getElementById('wrap').addEventListener('click', function () { if (game.viewMode && Date.now() - viewSince > 200) setViewMode(false); });
+
   // ---- 繪製 ----
   function draw(g, x, y) { ctx.drawImage(g, Math.round(x), Math.round(y)); }
   function render(now) {
@@ -340,6 +412,12 @@ function saveGame(storage, farm, player) {
       draw(spr(d.crop.crop + st, function () { return FM.crop(d.crop.crop, st); }), d.x, d.ytop);
       if (st === 3 && !game.viewMode && Math.floor(now / 500) % 2 === 0) draw(spr('spark', G.spark), d.x + 8, d.ytop - 2);
     }
+    var tnow = Date.now();
+    flies = flies.filter(function (f) { return tnow - f.t0 < 500; });
+    flies.forEach(function (f) {
+      var u = (tnow - f.t0) / 500, e = u * u;
+      draw(spr(f.crop + '3', function () { return FM.crop(f.crop, 3); }), f.x0 + (W - 24 - f.x0) * e, f.y0 + (H - f.y0) * e - Math.sin(Math.PI * u) * 12);
+    });
     var prog = holdProgress(game.hold), fi = frontPlot(p);
     if (!game.viewMode && prog > 0 && fi >= 0) {
       var fc = plotCell(fi), n = Math.round(prog * 44);
@@ -370,6 +448,8 @@ function saveGame(storage, farm, player) {
                  ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ' ': 'act', Enter: 'act' };
   window.addEventListener('keydown', function (e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (game.viewMode) { if (!e.repeat && Date.now() - viewSince > 200) { e.preventDefault(); setViewMode(false); } return; }
+    if (bookOpen) { if (e.key === 'Escape') closeBook(); return; }
     var k = KEYMAP[e.key];
     if (k) { e.preventDefault(); if (!e.repeat) kb[k] = true; return; }
     if (e.key >= '1' && e.key <= '8' && !e.repeat && !paused()) {
