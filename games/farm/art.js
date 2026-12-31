@@ -169,7 +169,7 @@ var FM = (function () {
 
   // ---- 澆水小水滴（8×8）----
   function drop() {
-    return G.outlined(G.rows(['..BB..', '.BBBB.', 'BBWBBB', 'BBBBBB', '.BBBB.']));
+    return G.outlined(G.rows(['..BB..', '..BB..', '.BBBB.', 'BBWBBB', 'BBBBBB', '.BBBB.']));
   }
 
   return {
