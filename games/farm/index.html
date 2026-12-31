@@ -2,9 +2,32 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>悠閒農場</title>
+<style>
+  :root { --s: 4px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    height: 100dvh; background: var(--pal-A, #cdeff2); display: flex; align-items: center; justify-content: center;
+    font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    touch-action: none; overscroll-behavior: none;
+  }
+  #wrap { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 2); }
+  #stage { position: relative; width: calc(192 * var(--s)); height: calc(128 * var(--s)); border: var(--s) solid var(--pal-K, #1d2b3a); box-sizing: content-box; }
+  #cv { display: block; width: 100%; height: 100%; image-rendering: crisp-edges; image-rendering: pixelated; }
+  .hidden { display: none !important; }
+</style>
 </head>
 <body>
+<div id="wrap">
+  <div id="stage"><canvas id="cv" width="192" height="128"></canvas></div>
+</div>
+<script src="../shared/pixel.js"></script>
+<script src="../shared/audio.js"></script>
+<script src="../shared/fx.js"></script>
+<script src="art.js"></script>
 <script id="logic">
 // ===== 遊戲邏輯（純函式，不碰 DOM）=====
 // 規則：10×6 共 60 格田；播種 → 澆水一次 → 依真實時間長大 → 收成。
@@ -185,6 +208,124 @@ function loadGame(storage) {
 function saveGame(storage, farm, player) {
   try { storage.setItem(SAVE_KEY, serialize(farm, player)); return true; } catch (e) { return false; }
 }
+</script>
+
+<script id="main">
+(function () {
+  'use strict';
+  var G = PX.G, T = FARM.T, W = FARM.COLS * T, H = FARM.ROWS * T;
+  var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  function getStorage() { try { return window.localStorage; } catch (e) { return null; } }
+  var storage = getStorage();
+  var saved = loadGame(storage);
+  var game = { farm: saved.farm, player: saved.player, hold: createHold(), viewMode: false };
+
+  // ---- 輸入狀態（鍵盤與觸控共用，Task 6 的虛擬按鍵寫入 touch）----
+  var kb = { left: false, right: false, up: false, down: false, act: false };
+  var touch = { left: false, right: false, up: false, down: false, act: false };
+  function paused() { return game.viewMode; }
+
+  // ---- 縮放 ----
+  function resize() {
+    var coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    PX.pickScale(2, W + 8, H + (coarse ? 100 : 48));
+  }
+  window.addEventListener('resize', resize); resize();
+
+  // ---- 精靈快取：格子 → 離螢幕 canvas ----
+  var sprites = {};
+  function spr(key, make) { return sprites[key] || (sprites[key] = G.toCanvas(make())); }
+  function playerSprite(dir) {
+    if (dir === 'up') return spr('back', FM.farmerBack);
+    if (dir === 'down') return spr('front', FM.farmerFront);
+    if (dir === 'right') return spr('side', FM.farmerSide);
+    return spr('sideL', function () { return G.flipX(FM.farmerSide()); });
+  }
+
+  // ---- 動作 ----
+  function frontBlocked(idx) {
+    if (idx < 0) return false;
+    var c = plotCell(idx);
+    return overlapsTile(game.player, c.col, c.row);
+  }
+  function persist() { saveGame(storage, game.farm, game.player); }
+  function handleAction(kind) {
+    var idx = frontPlot(game.player), r;
+    if (kind === 'dig') r = dig(game.farm, idx);
+    else r = act(game.farm, idx, Date.now(), frontBlocked(idx));
+    if (typeof onResult === 'function') onResult(r, idx);
+    persist();
+  }
+  var onResult = null;
+  window.handleAction = handleAction;
+
+  // ---- 繪製 ----
+  function draw(g, x, y) { ctx.drawImage(g, Math.round(x), Math.round(y)); }
+  function render(now) {
+    var farm = game.farm, p = game.player, c, r, idx, i, list = [];
+    for (r = 0; r < FARM.ROWS; r++) for (c = 0; c < FARM.COLS; c++) {
+      idx = plotIndex(c, r);
+      if (idx < 0) { draw(spr('grass' + ((r * 7 + c * 3) % 4), function () { return FM.grass((r * 7 + c * 3) % 4 + 1); }), c * T, r * T); continue; }
+      var pl = farm.plots[idx], wet = pl !== null && pl.wateredAt !== null;
+      draw(spr(wet ? 'soilW' : 'soilD', function () { return FM.soil(wet); }), c * T, r * T);
+      if (pl) list.push({ y: (r + 1) * T, crop: pl, x: c * T, ytop: r * T });
+    }
+    if (!game.viewMode) list.push({ y: p.y, player: true });
+    list.sort(function (a, b) { return a.y - b.y; });
+    for (i = 0; i < list.length; i++) {
+      var d = list[i];
+      if (d.player) { draw(playerSprite(p.dir), p.x - 8, p.y - 16); continue; }
+      var st = stageOf(d.crop, now);
+      draw(spr(d.crop.crop + st, function () { return FM.crop(d.crop.crop, st); }), d.x, d.ytop);
+      if (st === 3 && !game.viewMode && Math.floor(now / 500) % 2 === 0) draw(spr('spark', G.spark), d.x + 8, d.ytop - 2);
+    }
+    var prog = holdProgress(game.hold), fi = frontPlot(p);
+    if (!game.viewMode && prog > 0 && fi >= 0) {
+      var fc = plotCell(fi), n = Math.round(prog * 44);
+      draw(spr('ring' + n, function () { return FM.ring(prog); }), fc.col * T, fc.row * T);
+    }
+  }
+
+  // ---- 迴圈 ----
+  var last = 0;
+  function frame(ts) {
+    var dt = Math.min(last ? (ts - last) / 1000 : 0, FARM.MAX_DT); last = ts;
+    var inp = {
+      dx: (kb.right || touch.right ? 1 : 0) - (kb.left || touch.left ? 1 : 0),
+      dy: (kb.down || touch.down ? 1 : 0) - (kb.up || touch.up ? 1 : 0),
+      act: kb.act || touch.act
+    };
+    if (!paused()) {
+      walk(game.farm, game.player, inp.dx, inp.dy, dt);
+      var ev = holdStep(game.hold, inp.act, dt);
+      if (ev) handleAction(ev);
+    } else holdStep(game.hold, false, dt);
+    render(Date.now());
+    requestAnimationFrame(frame);
+  }
+
+  // ---- 鍵盤 ----
+  var KEYMAP = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right',
+                 ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ' ': 'act', Enter: 'act' };
+  window.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = KEYMAP[e.key];
+    if (k) { e.preventDefault(); if (!e.repeat) kb[k] = true; return; }
+    if (e.key >= '1' && e.key <= '8' && !e.repeat && !paused()) {
+      selectSeed(game.farm, ORDER[+e.key - 1]);
+      if (typeof onSeedChange === 'function') onSeedChange();
+      persist();
+    }
+  });
+  var onSeedChange = null;
+  window.addEventListener('keyup', function (e) { var k = KEYMAP[e.key]; if (k) kb[k] = false; });
+  window.addEventListener('blur', function () { for (var k in kb) kb[k] = false; });
+
+  window.game = game;
+  requestAnimationFrame(frame);
+})();
 </script>
 </body>
 </html>
