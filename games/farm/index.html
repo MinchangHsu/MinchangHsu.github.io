@@ -197,10 +197,12 @@ function overlapsTile(p, col, row) {
 
 // ===== 長按判定 =====
 // holdStep 每幀呼叫：未滿 HOLD_SEC 就放開回 'tap'；按滿回一次 'dig'（之後放開不再回 'tap'）
-function createHold() { return { down: false, t: 0, fired: false }; }
-function holdStep(h, down, dt) {
+// target = 面前格索引：按下時記住，按住途中面前格變了就取消（不挖、放開也不算 tap），避免邊走邊挖到別格
+function createHold() { return { down: false, t: 0, fired: false, target: undefined }; }
+function holdStep(h, down, dt, target) {
   if (down) {
-    if (!h.down) { h.down = true; h.t = 0; h.fired = false; }
+    if (!h.down) { h.down = true; h.t = 0; h.fired = false; h.target = target; }
+    if (target !== h.target) h.fired = true;
     h.t += dt;
     if (!h.fired && h.t >= FARM.HOLD_SEC - 1e-9) { h.fired = true; return 'dig'; }
     return null;
@@ -470,7 +472,7 @@ function saveGame(storage, farm, player) {
     };
     if (!paused()) {
       walk(game.farm, game.player, inp.dx, inp.dy, dt);
-      var ev = holdStep(game.hold, inp.act, dt);
+      var ev = holdStep(game.hold, inp.act, dt, frontPlot(game.player));
       if (ev) handleAction(ev);
     } else holdStep(game.hold, false, dt);
     render(Date.now());

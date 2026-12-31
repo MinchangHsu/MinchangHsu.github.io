@@ -247,4 +247,19 @@ const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, (msg || '') +
   assert.strictEqual(saveGame(null, f, p), false);
 }
 
+// hold is tied to the tile where it started (review: walking while holding must not dig another tile)
+{
+  const h = createHold(), out = [];
+  for (let i = 0; i < 3; i++) out.push(holdStep(h, true, 0.1, 5));
+  assert.ok(holdProgress(h) > 0);
+  out.push(holdStep(h, true, 0.1, 6));
+  assert.strictEqual(holdProgress(h), 0, 'moving to another tile cancels progress');
+  for (let i = 0; i < 10; i++) out.push(holdStep(h, true, 0.1, 6));
+  assert.ok(out.every(v => v === null), 'no dig after target changed: ' + out);
+  assert.strictEqual(holdStep(h, false, 0.1, 6), null, 'release after cancel is not a tap');
+  const h2 = createHold(), o2 = [];
+  for (let i = 0; i < 7; i++) o2.push(holdStep(h2, true, 0.1, 5));
+  assert.deepStrictEqual(o2, [null, null, null, null, null, 'dig', null], 'same tile still digs');
+}
+
 console.log('farm-logic: ok');
