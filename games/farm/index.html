@@ -137,6 +137,54 @@ function holdStep(h, down, dt) {
   return null;
 }
 function holdProgress(h) { return h.down && !h.fired ? Math.min(1, h.t / FARM.HOLD_SEC) : 0; }
+
+// ===== 存檔 =====
+// 任何欄位不合法 → parseSave 回 null（整份丟掉）；只有小人位置不合法時，田保留、小人回起點
+var SAVE_KEY = 'farmSave', SAVE_VERSION = 1;
+function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+function serialize(farm, player) {
+  return JSON.stringify({ v: SAVE_VERSION, plots: farm.plots, collection: farm.collection, seed: farm.seed,
+    player: { x: player.x, y: player.y, dir: player.dir } });
+}
+
+function parseSave(text) {
+  var o, i, p, k, farm;
+  try { o = JSON.parse(text); } catch (e) { return null; }
+  if (!o || typeof o !== 'object' || o.v !== SAVE_VERSION) return null;
+  if (!Array.isArray(o.plots) || o.plots.length !== FARM.FIELD.cols * FARM.FIELD.rows) return null;
+  for (i = 0; i < o.plots.length; i++) {
+    p = o.plots[i];
+    if (p === null) continue;
+    if (!p || typeof p !== 'object' || typeof p.crop !== 'string' || !has(CROPS, p.crop)) return null;
+    if (p.wateredAt !== null && !(typeof p.wateredAt === 'number' && isFinite(p.wateredAt))) return null;
+    if (p.cycle !== 'first' && p.cycle !== 'regrow') return null;
+    if (p.cycle === 'regrow' && CROPS[p.crop].kind !== 'tree') return null;
+    o.plots[i] = { crop: p.crop, wateredAt: p.wateredAt, cycle: p.cycle };
+  }
+  if (!o.collection || typeof o.collection !== 'object' || Array.isArray(o.collection)) return null;
+  for (k in o.collection) {
+    if (!has(CROPS, k) || !(Number.isInteger(o.collection[k]) && o.collection[k] > 0)) return null;
+  }
+  if (typeof o.seed !== 'string' || !has(CROPS, o.seed)) return null;
+  var coll = {};
+  for (k in o.collection) coll[k] = o.collection[k];
+  farm = { plots: o.plots, collection: coll, seed: o.seed };
+  var pl = o.player, player = createPlayer();
+  if (pl && typeof pl === 'object' && has(DIRV, pl.dir) && typeof pl.x === 'number' && typeof pl.y === 'number' &&
+      isFinite(pl.x) && isFinite(pl.y) && canStand(farm, pl.x, pl.y)) player = { x: pl.x, y: pl.y, dir: pl.dir };
+  return { farm: farm, player: player };
+}
+
+// 讀不到、壞檔、storage 丟例外 → 新遊戲
+function loadGame(storage) {
+  var r = null;
+  try { if (storage) r = parseSave(storage.getItem(SAVE_KEY)); } catch (e) { r = null; }
+  return r || { farm: createFarm(), player: createPlayer() };
+}
+function saveGame(storage, farm, player) {
+  try { storage.setItem(SAVE_KEY, serialize(farm, player)); return true; } catch (e) { return false; }
+}
 </script>
 </body>
 </html>

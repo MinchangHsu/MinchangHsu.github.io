@@ -6,8 +6,8 @@ const assert = require('node:assert');
 const html = fs.readFileSync(path.join(__dirname, '../games/farm/index.html'), 'utf8');
 const m = html.match(/<script id="logic">([\s\S]*?)<\/script>/);
 assert.ok(m, 'missing <script id="logic">');
-const L = new Function(m[1] + '\nreturn { FARM, CROPS, ORDER, createFarm, plotIndex, plotCell, stageOf, act, dig, selectSeed, collectedCount, createPlayer, canStand, walk, frontPlot, overlapsTile, createHold, holdStep, holdProgress };')();
-const { FARM, CROPS, ORDER, createFarm, plotIndex, plotCell, stageOf, act, dig, selectSeed, collectedCount, createPlayer, canStand, walk, frontPlot, overlapsTile, createHold, holdStep, holdProgress } = L;
+const L = new Function(m[1] + '\nreturn { FARM, CROPS, ORDER, createFarm, plotIndex, plotCell, stageOf, act, dig, selectSeed, collectedCount, createPlayer, canStand, walk, frontPlot, overlapsTile, createHold, holdStep, holdProgress, SAVE_KEY, SAVE_VERSION, serialize, parseSave, loadGame, saveGame };')();
+const { FARM, CROPS, ORDER, createFarm, plotIndex, plotCell, stageOf, act, dig, selectSeed, collectedCount, createPlayer, canStand, walk, frontPlot, overlapsTile, createHold, holdStep, holdProgress, SAVE_KEY, SAVE_VERSION, serialize, parseSave, loadGame, saveGame } = L;
 
 const NOW = 1000000;
 
@@ -186,6 +186,65 @@ const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, (msg || '') +
   assert.strictEqual(holdProgress(h3), 0);
   assert.strictEqual(holdStep(h3, true, 0.1), null);
   assert.strictEqual(holdStep(h3, false, 0.1), 'tap', 'next press is fresh');
+}
+
+// save / load
+{
+  assert.strictEqual(SAVE_KEY, 'farmSave');
+  assert.strictEqual(SAVE_VERSION, 1);
+  const f = createFarm();
+  selectSeed(f, 'apple'); act(f, 7, NOW, false); act(f, 7, NOW, false);
+  f.collection.carrot = 3; selectSeed(f, 'tomato');
+  const p = { x: 40, y: 30, dir: 'left' };
+  const back = parseSave(serialize(f, p));
+  assert.deepStrictEqual(back.farm, f);
+  assert.deepStrictEqual(back.player, p);
+
+  const good = JSON.parse(serialize(f, p));
+  const bad = fn => { const o = JSON.parse(JSON.stringify(good)); fn(o); return JSON.stringify(o); };
+  [
+    '{', 'null', '[]', '', undefined, 'garbage',
+    bad(o => { o.v = 2; }),
+    bad(o => { o.plots.pop(); }),
+    bad(o => { o.plots[0] = { crop: 'banana', wateredAt: null, cycle: 'first' }; }),
+    bad(o => { o.plots[0] = { crop: 'carrot', wateredAt: null, cycle: 'regrow' }; }),
+    bad(o => { o.plots[0] = { crop: 'carrot', wateredAt: 'x', cycle: 'first' }; }),
+    bad(o => { o.plots[0] = { crop: 'carrot', wateredAt: null, cycle: 'later' }; }),
+    bad(o => { o.collection.banana = 1; }),
+    bad(o => { o.collection.carrot = -1; }),
+    bad(o => { o.collection.carrot = 1.5; }),
+    bad(o => { o.seed = 'nope'; }),
+    bad(o => { delete o.collection; })
+  ].forEach((t, i) => assert.strictEqual(parseSave(t), null, 'bad save #' + i));
+
+  // player in a tree / bad dir / bad coords: farm kept, player reset
+  const inTree = createFarm();
+  inTree.plots[plotIndex(5, 3)] = { crop: 'apple', wateredAt: null, cycle: 'first' };
+  const r1 = parseSave(serialize(inTree, { x: 88, y: 60, dir: 'up' }));
+  assert.deepStrictEqual(r1.player, createPlayer());
+  assert.deepStrictEqual(r1.farm, inTree);
+  assert.deepStrictEqual(parseSave(bad(o => { o.player.dir = 'north'; })).player, createPlayer());
+  assert.deepStrictEqual(parseSave(bad(o => { o.player.x = null; })).player, createPlayer());
+  assert.deepStrictEqual(parseSave(bad(o => { delete o.player; })).player, createPlayer());
+
+  // loadGame
+  const fresh = loadGame(null);
+  assert.deepStrictEqual(fresh.farm, createFarm());
+  assert.deepStrictEqual(fresh.player, createPlayer());
+  assert.deepStrictEqual(loadGame({ getItem() { throw new Error('x'); } }).farm, createFarm());
+  assert.deepStrictEqual(loadGame({ getItem: () => 'garbage' }).farm, createFarm());
+  assert.deepStrictEqual(loadGame({ getItem: () => null }).farm, createFarm());
+  let asked;
+  const ok = loadGame({ getItem: k => { asked = k; return serialize(f, p); } });
+  assert.strictEqual(asked, 'farmSave');
+  assert.deepStrictEqual(ok.farm, f);
+
+  // saveGame
+  const mem = {};
+  assert.strictEqual(saveGame({ setItem: (k, v) => { mem[k] = v; } }, f, p), true);
+  assert.strictEqual(mem.farmSave, serialize(f, p));
+  assert.strictEqual(saveGame({ setItem() { throw new Error('quota'); } }, f, p), false);
+  assert.strictEqual(saveGame(null, f, p), false);
 }
 
 console.log('farm-logic: ok');
